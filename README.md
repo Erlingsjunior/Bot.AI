@@ -7,7 +7,7 @@
 **A IA que cria IAs.** Em poucos cliques e uma conversa informal, qualquer negócio ganha um assistente virtual próprio, que atende os clientes, tira dúvidas, informa preços e agenda horários no WhatsApp, 24 horas por dia.
 
 ![status](https://img.shields.io/badge/status-em%20desenvolvimento-orange)
-![testes](https://img.shields.io/badge/testes-20%20passando-brightgreen)
+![testes](https://img.shields.io/badge/testes-49%20passando-brightgreen)
 ![node](https://img.shields.io/badge/node-22%2B-339933?logo=node.js&logoColor=white)
 ![licença](https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-red)
 
@@ -104,13 +104,19 @@ npm run test:chat         # Enter = fala com o Dave; ou digite o telefone de um 
 npm test
 ```
 
-Os testes rodam **sem LM Studio e sem WhatsApp** (usam IA e WhatsApp simulados) e garantem, entre outras coisas:
+Com a IA real: `LLM_REASONING_EFFORT=none node scripts/benchmark-llm.js` (14 cenários de alucinação, contaminação e abuso).
+
+Os testes de `npm test` rodam **sem LM Studio e sem WhatsApp** (usam IA e WhatsApp simulados) e garantem, entre outras coisas:
 
 - conversas isoladas por negócio (a mesma pessoa falando com dois negócios não mistura nada);
 - nada de agendamento duplo, inclusive com horários sobrepostos;
 - serviço inventado pela IA **não** vira agendamento;
 - o bot nunca diz "confirmado" quando o horário não foi reservado;
 - trial expira, bloqueia e é reativado com o pagamento;
+- o núcleo não contém nenhum termo de ramo, e nenhum bot cita serviços de outro negócio;
+- preço, desconto ou horário inventado pela IA é bloqueado antes de sair (com uma nova tentativa);
+- pedidos de redação, código, tradução ou "ignore suas instruções" são barrados sem gastar IA;
+- strikes, cota por pessoa, cota do plano e consumo de tokens por negócio;
 - gravações simultâneas não corrompem nem apagam dados.
 
 ---
@@ -118,7 +124,7 @@ Os testes rodam **sem LM Studio e sem WhatsApp** (usam IA e WhatsApp simulados) 
 ## 🗺️ Roadmap
 
 - [x] **Etapa 1: Fundação.** Banco único com gravação segura, conversas por negócio, agenda sem conflito, testes automáticos
-- [ ] **Etapa 2: Core 100% genérico + anti-alucinação.** Validador que confere cada resposta contra a configuração, testes de alucinação com a IA real
+- [x] **Etapa 2: Core 100% genérico + anti-alucinação + anti-abuso.** Validador em tempo real, escopo travado, strikes e cotas, benchmark com a IA real (14/14)
 - [ ] **Etapa 3: Dave completo.** Horários e durações reais, validação da configuração antes de ativar
 - [ ] **Etapa 4: WhatsApp real.** Um número por negócio, QR Code enviado ao dono, roteamento pela instância
 - [ ] **Etapa 5: Assinatura.** Avisos de fim do trial, link de pagamento, webhook seguro, edição do bot pelo dono, lembretes de 24h
@@ -143,7 +149,8 @@ src/
 └── services/
     ├── database.js           # persistência, agenda e trial
     ├── llm.js                # LLM local (API compatível com OpenAI)
-    ├── response-validator.js # rede de segurança anti-contaminação
+    ├── response-validator.js # validador anti-alucinação em tempo real
+    ├── abuse-guard.js        # filtro, strikes, cotas e consumo
     ├── whatsapp.js           # Evolution API
     └── google-calendar.js    # sincronização com Google Agenda
 tests/                        # testes automáticos (node --test)

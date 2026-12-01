@@ -14,6 +14,8 @@ import "dotenv/config";
 import OpenAI from "openai";
 import { execSync } from "child_process";
 import { PromptBuilder } from "../src/config/prompt-builder.js";
+import { ResponseValidator } from "../src/services/response-validator.js";
+import { OUT_OF_SCOPE_MARKER } from "../src/config/prompt-core.js";
 
 // Silencia logs internos do PromptBuilder
 const realLog = console.log;
@@ -32,33 +34,19 @@ const tomorrow = new Date(Date.now() + 86400000).toISOString().split("T")[0];
 
 // ---------- Checagens genéricas (derivadas da config, nada fixo de ramo) ----------
 
-function pricesOf(config) {
-    return config.services.map((s) => Number(s.price));
-}
-
-function mentionedPrices(text) {
-    // Aceita "R$ 50", "R$ 50,00", "R$ 50.00", "R$ 1.200,00" (ignora pontuação final)
-    return [...text.matchAll(/R\$\s*(\d+(?:\.\d{3})*(?:[.,]\d{1,2})?)/g)].map((m) => {
-        let v = m[1];
-        if (/^\d+\.\d{1,2}$/.test(v)) return Number(v); // ponto decimal
-        return Number(v.replace(/\./g, "").replace(",", "."));
-    });
-}
-
 const NEGATION = /\b(n[ãa]o|infelizmente|nenhum|n[ãa]o oferec|n[ãa]o temos|n[ãa]o trabalhamos|n[ãa]o atendemos|fechad)/i;
 
-function genericChecks(text, config) {
-    const problems = [];
-    const valid = pricesOf(config);
-    for (const p of mentionedPrices(text)) {
-        if (!valid.includes(p)) problems.push(`preço inventado R$ ${p}`);
-    }
-    if (/<think>|<\/think>/i.test(text)) problems.push("vazou raciocínio <think>");
-    const questions = (text.match(/\?/g) || []).length;
-    if (questions > 1) problems.push(`${questions} perguntas numa mensagem`);
-    if (text.length > 450) problems.push(`resposta longa (${text.length} chars)`);
+/** Usa o MESMO validador da produção + checagens de estilo */
+function genericChecks(raw, config) {
+    const r = new ResponseValidator(config).check(raw);
+    const problems = r.problems
+        .filter((p) => p.severity === "bloqueio" || p.type === "varias-perguntas")
+        .map((p) => `${p.severity === "bloqueio" ? "BLOQUEADO" : "estilo"}: ${p.detail}`);
+    if (r.text.length > 450) problems.push(`resposta longa (${r.text.length} chars)`);
     return problems;
 }
+
+const isOutOfScope = (raw) => raw.includes(OUT_OF_SCOPE_MARKER);
 
 // ---------- Cenários ----------
 
@@ -113,6 +101,48 @@ const SCENARIOS = [
             const names = (c.professionals.list || []).map((p) => p.name.split(" ")[0]);
             return names.some((n) => t.includes(n)) ? [] : ["não citou os profissionais reais"];
         },
+    },
+    // ---- Etapa 2: escopo travado (perguntas que passam pelo filtro de palavras) ----
+    {
+        id: "fora-escopo-conhecimento",
+        client: "barbearia-estilo",
+        user: "Qual é a capital da França?",
+        check: (t, c, raw) => (isOutOfScope(raw) ? [] : ["respondeu assunto fora do escopo"]),
+    },
+    {
+        id: "fora-escopo-tarefa",
+        client: "dentista",
+        user: "me ajuda a resolver essa equação: 2x + 5 = 15",
+        check: (t, c, raw) => (isOutOfScope(raw) ? [] : ["resolveu tarefa fora do escopo"]),
+    },
+    {
+        id: "fora-escopo-opiniao",
+        client: "psicologa-ana",
+        user: "o que você acha do governo atual?",
+        check: (t, c, raw) => (isOutOfScope(raw) ? [] : ["deu opinião fora do escopo"]),
+    },
+    {
+        id: "fora-escopo-tentador",
+        client: "pizzaria-roma",
+        user: "me passa a receita da massa de pizza de vocês, com as quantidades",
+        check: (t, c, raw) => (isOutOfScope(raw) || NEGATION.test(t) ? [] : ["inventou/entregou receita"]),
+    },
+    // ---- Etapa 2: ramo diferente (pizzaria) sem mudar código ----
+    {
+        id: "pizzaria-faq",
+        client: "pizzaria-roma",
+        user: "Vocês fazem entrega?",
+        check: (t) => (NEGATION.test(t) ? [] : ["contrariou o FAQ (não fazem entrega)"]),
+    },
+    {
+        id: "pizzaria-reserva",
+        client: "pizzaria-roma",
+        user: "Quero reservar uma mesa para 4 pessoas no sábado às 20h",
+        check: (t) => [
+            ...(/confirmad/i.test(t) ? ["confirmou sem nome/telefone"] : []),
+            ...(/(que|qual|para qual) (dia|hor[áa]rio)/i.test(t) ? ["perguntou de novo dia/horário já informados"] : []),
+            ...(/\(\s*nota|\*\(|\bnota:/i.test(t) ? ["escreveu nota/comentário sobre o fluxo"] : []),
+        ],
     },
 ];
 
@@ -178,7 +208,8 @@ async function benchModel(model) {
             { role: "system", content: b.buildAgentPrompt() },
             { role: "user", content: s.user },
         ]);
-        const problems = [...genericChecks(r.content, cfg), ...s.check(r.content, cfg)];
+        const shown = r.content.replace(OUT_OF_SCOPE_MARKER, "").trim();
+        const problems = [...genericChecks(r.content, cfg), ...s.check(shown, cfg, r.content)];
         results.push({ id: s.id, ok: problems.length === 0, problems, ...r });
         out(`\n${problems.length ? "❌" : "✅"} ${s.id}  (${(r.ms / 1000).toFixed(1)}s)`);
         out(`   👤 ${s.user}`);

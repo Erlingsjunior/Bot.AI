@@ -4,14 +4,18 @@ import { WhatsAppService } from "../services/whatsapp.js";
 import { PromptBuilder } from "../config/prompt-builder.js";
 import { getClientId } from "../config/client-mapper.js";
 import { ResponseValidator } from "../services/response-validator.js";
+import { AbuseGuard } from "../services/abuse-guard.js";
+import { LIMITS } from "../config/plans.js";
 
-const SAFE_FALLBACK = "Desculpe, tive um problema. Pode reformular sua pergunta?";
+const SAFE_FALLBACK =
+    "Desculpe, não tenho essa informação no momento. Posso ajudar com nossos serviços ou com um agendamento?";
 
 export class MessageController {
     constructor({ db = getDatabase(), llm = new LLMService(), whatsapp = new WhatsAppService() } = {}) {
         this.llm = llm;
         this.db = db;
         this.whatsapp = whatsapp;
+        this.guard = new AbuseGuard(db);
 
         // Cache de PromptBuilders por cliente. Cada cliente tem o SEU builder;
         // nada é compartilhado entre clientes (evita contaminação e corrida).
@@ -102,38 +106,36 @@ export class MessageController {
                 }
             }
 
+            // ANTI-ABUSO: filtro, strikes e cotas ANTES da IA (custo zero)
+            const gate = await this.guard.precheck(clientId, phone, text, clientConfig);
+            if (!gate.allowed) {
+                console.log(`🛡️  Bloqueado antes da IA (${gate.reason})`);
+                await this.whatsapp.send(phone, gate.reply);
+                return; // não entra no histórico: mantém o contexto limpo
+            }
+
             // Histórico DESTA pessoa com ESTE negócio
             const conversation = this.db.getConversation(clientId, phone);
             conversation.push({ role: "user", content: text });
 
             console.log(`📚 Histórico: ${conversation.length} mensagens`);
 
-            const messages = [
-                { role: "system", content: promptBuilder.buildAgentPrompt() },
-                ...conversation,
-            ];
+            const reply = await this.generateValidatedReply(promptBuilder, conversation);
+            await this.guard.recordReply(clientId, phone, reply.usage);
 
-            console.log("🤖 Enviando para IA...");
-            const response = await this.llm.chat(messages);
-
-            if (response.error) {
-                console.error("❌ Erro na IA:", response.errorMessage);
-                await this.whatsapp.send(phone, response.content);
+            if (reply.error) {
+                await this.whatsapp.send(phone, reply.text);
                 return;
             }
 
-            // VALIDAR E LIMPAR resposta
-            const validator = new ResponseValidator(clientConfig);
-            let aiResponse = validator.validate(response.content);
-
-            if (!validator.isValid(aiResponse)) {
-                console.error("❌ Resposta contaminada detectada!");
-                console.log("Original:", response.content);
-                console.log("Após limpeza:", aiResponse);
-                aiResponse = SAFE_FALLBACK;
+            if (reply.outOfScope) {
+                console.log("🛡️  Pedido fora do escopo (strike)");
+                await this.guard.addStrike(clientId, phone);
+                await this.whatsapp.send(phone, reply.text);
+                return; // fora do escopo também não entra no histórico
             }
-            console.log(`✅ IA respondeu (${response.tokens} tokens)`);
 
+            let aiResponse = reply.text;
             conversation.push({ role: "assistant", content: aiResponse });
 
             // Tentar agendar. Se o sistema tiver algo a dizer (confirmação real
@@ -152,7 +154,11 @@ export class MessageController {
                 }
             }
 
-            await this.db.saveConversation(clientId, phone, conversation);
+            await this.db.saveConversation(
+                clientId,
+                phone,
+                conversation.slice(-LIMITS.storedMessages)
+            );
             await this.whatsapp.send(phone, aiResponse);
 
             console.log("✅ Mensagem processada com sucesso!\n");
@@ -163,6 +169,53 @@ export class MessageController {
                 "Desculpe, tive um problema técnico. Pode tentar novamente em alguns segundos?"
             );
         }
+    }
+
+    /**
+     * Gera a resposta da IA e valida contra a config do negócio.
+     * Se a resposta for bloqueada, a IA tenta UMA vez de novo sabendo o erro;
+     * se falhar de novo, vai a resposta segura. Nunca sai resposta inválida.
+     */
+    async generateValidatedReply(promptBuilder, conversation) {
+        const config = promptBuilder.getConfig();
+        const validator = new ResponseValidator(config);
+        const systemPrompt = promptBuilder.buildAgentPrompt();
+        const history = conversation.slice(-LIMITS.historyMessages);
+        const usage = { promptTokens: 0, completionTokens: 0 };
+
+        let correction = "";
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            const response = await this.llm.chat(
+                [{ role: "system", content: systemPrompt + correction }, ...history],
+                { maxTokens: LIMITS.maxReplyTokens }
+            );
+            usage.promptTokens += response.promptTokens || 0;
+            usage.completionTokens += response.completionTokens || 0;
+
+            if (response.error) {
+                console.error("❌ Erro na IA:", response.errorMessage);
+                return { text: response.content, error: true, usage };
+            }
+
+            const result = validator.check(response.content);
+            const warnings = result.problems.filter((p) => p.severity === "aviso");
+            if (warnings.length) {
+                console.log("⚠️  Avisos do validador:", warnings.map((p) => p.type).join(", "));
+            }
+            if (result.ok) {
+                console.log(`✅ IA respondeu (tentativa ${attempt})`);
+                return { text: result.text, outOfScope: result.outOfScope, usage };
+            }
+
+            console.warn(
+                `🚫 Resposta bloqueada (tentativa ${attempt}):`,
+                result.problems.filter((p) => p.severity === "bloqueio").map((p) => p.detail).join("; ")
+            );
+            console.log("   Original:", response.content);
+            correction = `\n\n# CORREÇÃO OBRIGATÓRIA\n${ResponseValidator.correctionNote(result.problems)}`;
+        }
+
+        return { text: SAFE_FALLBACK, usage };
     }
 
     /**

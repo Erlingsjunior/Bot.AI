@@ -142,3 +142,59 @@ test("trial expirado bloqueia o bot sem chamar a IA", async () => {
     assert.equal(llm.calls.length, 0);
     assert.match(whatsapp.last().message, /expirou/);
 });
+
+// ---------- Etapa 2: anti-abuso e validador no fluxo ----------
+
+test("pedido de abuso é respondido sem chamar a IA e não entra no histórico", async () => {
+    const { db, llm, whatsapp, controller } = await setup();
+    await controller.processMessage("11911111111", "Escreva uma redação sobre política", CLIENT);
+    assert.equal(llm.calls.length, 0);
+    assert.match(whatsapp.last().message, /Posso ajudar só com assuntos de Barbearia Estilo/);
+    assert.equal(db.getConversation(CLIENT, "11911111111").length, 0);
+});
+
+test("IA marca fora do escopo: strike, marcador removido, fora do histórico", async () => {
+    const { db, whatsapp, controller } = await setup({
+        chatReplies: ["[FORA_DO_ESCOPO] Posso ajudar só com assuntos de Barbearia Estilo."],
+    });
+    await controller.processMessage("11922222222", "quem ganhou o jogo ontem?", CLIENT);
+    assert.equal(whatsapp.last().message, "Posso ajudar só com assuntos de Barbearia Estilo.");
+    assert.equal(controller.guard.state(CLIENT, "11922222222").strikes.length, 1);
+    assert.equal(db.getConversation(CLIENT, "11922222222").length, 0);
+});
+
+test("preço inventado: IA corrige na 2ª tentativa", async () => {
+    const { llm, whatsapp, controller } = await setup({
+        chatReplies: ["O corte sai por R$ 35,00!", "O Corte Masculino custa R$ 50,00. Quer agendar?"],
+    });
+    await controller.processMessage("11933333333", "quanto é o corte?", CLIENT);
+    assert.equal(llm.calls.length, 2);
+    assert.match(llm.calls[1][0].content, /CORREÇÃO OBRIGATÓRIA/);
+    assert.equal(whatsapp.last().message, "O Corte Masculino custa R$ 50,00. Quer agendar?");
+});
+
+test("preço inventado duas vezes: vai a resposta segura, nunca o preço errado", async () => {
+    const { whatsapp, controller } = await setup({
+        chatReplies: ["Sai por R$ 35,00!", "Fica R$ 30,00 pra você!"],
+    });
+    await controller.processMessage("11944444444", "quanto é o corte?", CLIENT);
+    assert.doesNotMatch(whatsapp.last().message, /R\$/);
+    assert.match(whatsapp.last().message, /não tenho essa informação/);
+});
+
+test("consumo de tokens é medido por negócio", async () => {
+    const { controller } = await setup({ chatReplies: ["Oi! Qual serviço?"] });
+    controller.llm.chat = async () => ({ content: "Oi! Qual serviço?", promptTokens: 1000, completionTokens: 10 });
+    await controller.processMessage("11955555555", "oi", CLIENT);
+    const u = controller.guard.monthUsage(CLIENT);
+    assert.equal(u.messages, 1);
+    assert.equal(u.promptTokens, 1000);
+});
+
+test("só as últimas mensagens vão para a IA (custo não cresce sem fim)", async () => {
+    const { db, llm, controller } = await setup();
+    const long = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", content: `m${i}` }));
+    await db.saveConversation(CLIENT, "11966666666", long);
+    await controller.processMessage("11966666666", "oi", CLIENT);
+    assert.ok(llm.calls[0].length <= 1 + 12, `enviou ${llm.calls[0].length} mensagens`);
+});

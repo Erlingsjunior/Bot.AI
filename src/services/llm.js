@@ -34,8 +34,9 @@ export class LLMService {
                     : {}),
             });
 
-            const response = completion.choices[0].message.content;
-            const tokens = completion.usage.total_tokens;
+            const response = completion.choices[0].message.content || "";
+            const usage = completion.usage || {};
+            const tokens = usage.total_tokens || 0;
             const timeMs = Date.now() - startTime;
 
             console.log(`✅ Resposta recebida (${tokens} tokens, ${timeMs}ms)`);
@@ -43,6 +44,8 @@ export class LLMService {
             return {
                 content: response,
                 tokens,
+                promptTokens: usage.prompt_tokens || 0,
+                completionTokens: usage.completion_tokens || 0,
                 timeMs,
                 finishReason: completion.choices[0].finish_reason,
             };

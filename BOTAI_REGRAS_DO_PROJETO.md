@@ -141,7 +141,7 @@ docs/visao-produto.md         # roteiros e anotações de produto
 
 ## 5. Anti-alucinação (duas camadas)
 
-> Estado: a camada 2 está pronta (Etapa 1). A camada 1 é construída na Etapa 2; hoje o validador ainda é a versão da v1, com palavras fixas.
+> Estado: as duas camadas estão prontas (Etapas 1 e 2). O anti-abuso (`abuse-guard.js`) roda antes da IA; o validador (`response-validator.js`), depois.
 
 **1. Antes de responder (tempo real, em toda mensagem).** O validador confere a resposta da IA contra a config do negócio:
 - todo `R$` citado precisa existir na lista de preços;
@@ -226,8 +226,10 @@ Repositório: https://github.com/Erlingsjunior/Bot.AI
 ### ✅ Etapa 1, Fundação (concluída)
 Banco único e gravação segura · conversas por negócio · agenda com sobreposição e sugestões no expediente · sem agendamento duplicado · serviço inventado não vira agendamento · 20 testes · README e LICENSE.
 
+### ✅ Etapa 2, Core genérico + anti-alucinação + anti-abuso (concluída)
+Core sem nenhum termo de ramo (com teste) · data de hoje e dias fechados no prompt · texto do dono tratado como dado · validador em tempo real com nova tentativa · escopo travado com marcador `[FORA_DO_ESCOPO]` · filtro antes da IA, strikes, cota por pessoa/plano, consumo de tokens · histórico limitado · `pizzaria-roma.json` virou pizzaria de verdade · 49 testes · benchmark 14/14 (duas rodadas) com Gemma 4 26B-A4B.
+
 ### Próximas etapas
-2. **Core genérico + anti-alucinação + anti-abuso (escopo travado, strikes, cotas, medição de tokens):** tirar termos de ramo do core, da extração e do validador; validador em tempo real (seção 5); escolher o LLM por benchmark; corrigir `pizzaria-roma.json` (na verdade é um clínico geral).
 3. **Dave completo:** horários e durações reais, resumo para confirmação, validação do JSON, não gerar duas vezes, usar as "dificuldades".
 4. **WhatsApp real:** instância por negócio, código de pareamento, roteamento pela instância, webhook v2.
 5. **Cobrança:** avisos antes do fim do trial, planos por complexidade e cotas de mensagens, link de pagamento, webhook de pagamento com assinatura, pausa e reativação automáticas, edição do bot pelo dono, lembretes de 24h.

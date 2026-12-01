@@ -42,6 +42,8 @@ export class Database {
             appointments: [], // Array de agendamentos
             clients: {}, // { "clientId": config }
             trials: [], // Trials
+            abuse: {}, // { "clientId:telefone": { strikes, blockedUntil, day, dayCount } }
+            usage: {}, // { clientId: { "YYYY-MM": { messages, promptTokens, completionTokens, blocked } } }
         };
     }
 
