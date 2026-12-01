@@ -1,0 +1,28 @@
+{
+    "id": "comercio",
+    "nome": "Comércio e lojas",
+    "ramos": ["loja", "comércio", "comercio", "boutique", "pet shop", "petshop", "farmácia", "farmacia", "papelaria", "ótica", "otica", "floricultura", "mercado", "conveniência", "artesanato", "eletrônicos", "eletronicos", "roupas", "calçados", "calcados", "cosméticos", "cosmeticos"],
+    "termos": { "service": "produto", "action": "comprar" },
+    "perguntasExtras": [
+        { "campo": "fazEntrega", "pergunta": "Vocês entregam? Qual o frete e para onde?", "porque": "Principal dúvida de quem compra." },
+        { "campo": "retirada", "pergunta": "O cliente pode retirar na loja?", "porque": "O bot informa as opções reais." },
+        { "campo": "trocas", "pergunta": "Qual a política de troca e devolução?", "porque": "O bot responde sem inventar prazos." },
+        { "campo": "comoComprar", "pergunta": "Como o cliente finaliza a compra? (PIX, link, na loja, por pedido no WhatsApp)", "porque": "Define o que o bot faz quando o cliente quer comprar." }
+    ],
+    "catalogos": {
+        "produtos": {
+            "titulo": "Produtos",
+            "destino": "products",
+            "colunas": [
+                { "nome": "produto", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["nome", "item", "nome do produto"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "informacoes", "informações", "detalhes"] },
+                { "nome": "categoria", "campo": "category", "tipo": "texto", "aliases": ["tipo", "grupo", "seção"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor", "price"] }
+            ],
+            "exemplos": [
+                ["Ração premium 15 kg", "Para cães adultos de porte médio", "Rações", "189,90"],
+                ["Coleira ajustável", "Nylon, tamanho M", "Acessórios", "34,90"]
+            ]
+        }
+    }
+}

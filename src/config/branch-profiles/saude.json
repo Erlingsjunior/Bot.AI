@@ -1,0 +1,31 @@
+{
+    "id": "saude",
+    "nome": "Saúde e bem-estar",
+    "ramos": ["psicólogo", "psicologo", "psicóloga", "psicologa", "psicologia", "dentista", "odontologia", "clínico geral", "clinico geral", "clínica", "clinica", "médico", "medico", "fisioterapia", "fisioterapeuta", "nutricionista", "acupuntura", "acupunturista", "fonoaudiologia", "terapeuta", "quiropraxia", "pilates"],
+    "termos": { "service": "atendimento", "action": "agendar" },
+    "perguntasExtras": [
+        { "campo": "especialidades", "pergunta": "Qual sua especialidade e abordagem? (ex.: TCC, ortodontia, clínica geral)", "porque": "O bot explica o atendimento sem inventar." },
+        { "campo": "convenios", "pergunta": "Atende por convênio? Quais? Ou só particular?", "porque": "É a primeira dúvida de quem procura saúde." },
+        { "campo": "online", "pergunta": "Atende online (teleconsulta) além do presencial?", "porque": "Muda o agendamento e o endereço." },
+        { "campo": "primeiraConsulta", "pergunta": "A primeira consulta é diferente das demais (duração, preço, documentos)?", "porque": "Muito comum em saúde; evita preço errado." },
+        { "campo": "dadosObrigatorios", "pergunta": "Precisa de algum dado do paciente ao agendar (CPF, data de nascimento, carteirinha)?", "porque": "O bot coleta só o necessário." },
+        { "campo": "urgencias", "pergunta": "Atende urgências ou encaixes? Se não, o que o bot deve dizer?", "porque": "Situação sensível: o bot precisa da resposta certa." }
+    ],
+    "catalogos": {
+        "procedimentos": {
+            "titulo": "Consultas e procedimentos",
+            "destino": "services",
+            "colunas": [
+                { "nome": "procedimento", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["consulta", "serviço", "servico", "nome", "atendimento"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "detalhes", "informacoes"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor", "particular"] },
+                { "nome": "duracao_min", "campo": "duration", "tipo": "minutos", "obrigatoria": true, "aliases": ["duração", "duracao", "tempo", "minutos"] },
+                { "nome": "convenio", "campo": "insurance", "tipo": "simnao", "aliases": ["convênio", "aceita convenio", "plano"] }
+            ],
+            "exemplos": [
+                ["Primeira consulta (avaliação)", "Anamnese completa e plano de tratamento", "250,00", "60", "sim"],
+                ["Sessão de retorno", "Acompanhamento", "180,00", "50", "sim"]
+            ]
+        }
+    }
+}

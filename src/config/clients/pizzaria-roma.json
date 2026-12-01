@@ -1,7 +1,6 @@
 {
     "id": "pizzaria-roma",
     "active": true,
-
     "business": {
         "name": "Pizzaria Roma",
         "type": "pizzaria",
@@ -10,43 +9,194 @@
         "address": "Rua das Oliveiras, 789 - São Paulo, SP",
         "description": "Pizzaria italiana com forno a lenha. Reservas de mesa pelo WhatsApp."
     },
-
     "ai": {
         "name": "Giulia",
         "personality": "simpática, acolhedora e objetiva",
         "greeting": "Buona sera! Sou a Giulia, da Pizzaria Roma. Quer reservar uma mesa?",
         "faq": [
-            { "pergunta": "Vocês fazem entrega?", "resposta": "Não fazemos entrega, só atendimento no salão." },
-            { "pergunta": "Tem estacionamento?", "resposta": "Sim, estacionamento gratuito para clientes." },
-            { "pergunta": "Aceitam pets?", "resposta": "Sim, na área externa." }
+            {
+                "pergunta": "Vocês fazem entrega?",
+                "resposta": "Não fazemos entrega, só atendimento no salão."
+            },
+            {
+                "pergunta": "Tem estacionamento?",
+                "resposta": "Sim, estacionamento gratuito para clientes."
+            },
+            {
+                "pergunta": "Aceitam pets?",
+                "resposta": "Sim, na área externa."
+            }
         ]
     },
-
     "schedule": {
-        "hours": { "start": "18:00", "end": "23:00" },
-        "days": [0, 1, 2, 3, 4, 5, 6],
+        "hours": {
+            "start": "18:00",
+            "end": "23:00"
+        },
+        "days": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6
+        ],
         "interval": 30
     },
-
     "services": [
-        { "id": "mesa-2", "name": "Reserva de mesa para até 2 pessoas", "category": "Reservas", "price": 0, "duration": 90, "emoji": "🍕" },
-        { "id": "mesa-4", "name": "Reserva de mesa para até 4 pessoas", "category": "Reservas", "price": 0, "duration": 90, "emoji": "🍕" },
-        { "id": "mesa-8", "name": "Reserva de mesa para até 8 pessoas", "category": "Reservas", "price": 0, "duration": 120, "emoji": "🍕" },
-        { "id": "rodizio", "name": "Rodízio de pizzas (por pessoa)", "category": "Cardápio", "price": 69.9, "duration": 0, "emoji": "🍕" }
+        {
+            "id": "mesa-2",
+            "name": "Reserva de mesa para até 2 pessoas",
+            "category": "Reservas",
+            "price": 0,
+            "duration": 90,
+            "emoji": "🍕"
+        },
+        {
+            "id": "mesa-4",
+            "name": "Reserva de mesa para até 4 pessoas",
+            "category": "Reservas",
+            "price": 0,
+            "duration": 90,
+            "emoji": "🍕"
+        },
+        {
+            "id": "mesa-8",
+            "name": "Reserva de mesa para até 8 pessoas",
+            "category": "Reservas",
+            "price": 0,
+            "duration": 120,
+            "emoji": "🍕"
+        }
     ],
-
-    "professionals": { "enabled": false },
-    "upsell": { "enabled": false },
-
+    "professionals": {
+        "enabled": false
+    },
+    "upsell": {
+        "enabled": false
+    },
     "payments": {
-        "methods": ["Dinheiro", "PIX", "Cartão", "Vale-refeição"],
+        "methods": [
+            "Dinheiro",
+            "PIX",
+            "Cartão",
+            "Vale-refeição"
+        ],
         "requiresAdvance": false
     },
-
     "features": {
         "reminder24h": true,
         "collectCPF": false,
         "collectEmail": false,
         "cancellationRules": "Reserva mantida por 15 minutos após o horário marcado."
+    },
+    "products": [
+        {
+            "id": "calabresa-broto",
+            "name": "Calabresa (broto)",
+            "description": "Molho de tomate, mussarela, calabresa, cebola e orégano",
+            "category": "Pizzas salgadas",
+            "price": 39.9,
+            "variant": "broto"
+        },
+        {
+            "id": "calabresa-media",
+            "name": "Calabresa (média)",
+            "description": "Molho de tomate, mussarela, calabresa, cebola e orégano",
+            "category": "Pizzas salgadas",
+            "price": 54.9,
+            "variant": "média"
+        },
+        {
+            "id": "calabresa-grande",
+            "name": "Calabresa (grande)",
+            "description": "Molho de tomate, mussarela, calabresa, cebola e orégano",
+            "category": "Pizzas salgadas",
+            "price": 69.9,
+            "variant": "grande"
+        },
+        {
+            "id": "margherita-broto",
+            "name": "Margherita (broto)",
+            "description": "Molho de tomate, mussarela, tomate e manjericão",
+            "category": "Pizzas salgadas",
+            "price": 37.9,
+            "variant": "broto"
+        },
+        {
+            "id": "margherita-media",
+            "name": "Margherita (média)",
+            "description": "Molho de tomate, mussarela, tomate e manjericão",
+            "category": "Pizzas salgadas",
+            "price": 52.9,
+            "variant": "média"
+        },
+        {
+            "id": "margherita-grande",
+            "name": "Margherita (grande)",
+            "description": "Molho de tomate, mussarela, tomate e manjericão",
+            "category": "Pizzas salgadas",
+            "price": 66.9,
+            "variant": "grande"
+        },
+        {
+            "id": "portuguesa-broto",
+            "name": "Portuguesa (broto)",
+            "description": "Mussarela, presunto, ovo, cebola, ervilha e azeitona",
+            "category": "Pizzas salgadas",
+            "price": 41.9,
+            "variant": "broto"
+        },
+        {
+            "id": "portuguesa-media",
+            "name": "Portuguesa (média)",
+            "description": "Mussarela, presunto, ovo, cebola, ervilha e azeitona",
+            "category": "Pizzas salgadas",
+            "price": 57.9,
+            "variant": "média"
+        },
+        {
+            "id": "portuguesa-grande",
+            "name": "Portuguesa (grande)",
+            "description": "Mussarela, presunto, ovo, cebola, ervilha e azeitona",
+            "category": "Pizzas salgadas",
+            "price": 72.9,
+            "variant": "grande"
+        },
+        {
+            "id": "brigadeiro-media",
+            "name": "Brigadeiro (média)",
+            "description": "Chocolate ao leite e granulado",
+            "category": "Pizzas doces",
+            "price": 49.9,
+            "variant": "média"
+        },
+        {
+            "id": "brigadeiro-grande",
+            "name": "Brigadeiro (grande)",
+            "description": "Chocolate ao leite e granulado",
+            "category": "Pizzas doces",
+            "price": 64.9,
+            "variant": "grande"
+        },
+        {
+            "id": "rodizio-de-pizzas",
+            "name": "Rodízio de pizzas",
+            "description": "Por pessoa, bebidas à parte",
+            "category": "Rodízio",
+            "price": 69.9
+        },
+        {
+            "id": "refrigerante-lata",
+            "name": "Refrigerante lata",
+            "description": "350 ml",
+            "category": "Bebidas",
+            "price": 7
+        }
+    ],
+    "sales": {
+        "instructions": "Pedidos só no salão; o bot informa o cardápio e faz reservas.",
+        "delivery": "Não fazemos entrega."
     }
 }

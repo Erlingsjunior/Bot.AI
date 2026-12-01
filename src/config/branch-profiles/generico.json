@@ -1,0 +1,37 @@
+{
+    "id": "generico",
+    "nome": "Serviços em geral",
+    "ramos": [],
+    "termos": { "service": "atendimento", "action": "agendar" },
+    "perguntasExtras": [
+        { "campo": "vendeProdutos", "pergunta": "Além de serviços, você vende algum produto?", "porque": "Se vende, o bot também informa produtos." },
+        { "campo": "atendeDomicilio", "pergunta": "Atende no seu endereço, a domicílio ou online?", "porque": "Muda o que o bot informa sobre local." }
+    ],
+    "catalogos": {
+        "servicos": {
+            "titulo": "Serviços",
+            "destino": "services",
+            "colunas": [
+                { "nome": "servico", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["serviço", "nome", "atendimento"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "detalhes"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor"] },
+                { "nome": "duracao_min", "campo": "duration", "tipo": "minutos", "obrigatoria": true, "aliases": ["duração", "duracao", "tempo", "minutos"] }
+            ],
+            "exemplos": [
+                ["Atendimento padrão", "Descreva o que está incluso", "100,00", "60"]
+            ]
+        },
+        "produtos": {
+            "titulo": "Produtos à venda",
+            "destino": "products",
+            "colunas": [
+                { "nome": "produto", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["nome", "item"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "detalhes"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor"] }
+            ],
+            "exemplos": [
+                ["Produto exemplo", "Descreva o produto", "50,00"]
+            ]
+        }
+    }
+}

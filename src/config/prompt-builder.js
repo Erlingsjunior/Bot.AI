@@ -5,6 +5,9 @@ import {
 } from "./prompt-core.js";
 import fs from "fs/promises";
 import path from "path";
+import { selectCatalog } from "../services/catalog.js";
+
+const MAX_PRODUCTS_IN_PROMPT = 60;
 
 const DAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -66,7 +69,7 @@ export class PromptBuilder {
      * Prompt do atendente. A parte estável (regras + dados do negócio) vem
      * primeiro; a data de hoje vem no FINAL, para não atrapalhar cache de prompt.
      */
-    buildAgentPrompt(now = new Date()) {
+    buildAgentPrompt(now = new Date(), opts = {}) {
         if (!this.config) throw new Error("Config não carregada");
         const c = this.config;
         const terminology = this.getTerminology(c.business.type);
@@ -104,6 +107,7 @@ ${c.features?.cancellationRules ? `\n## REGRAS DE ATRASO E CANCELAMENTO\n${asDat
 ## DESCONTOS E PROMOÇÕES
 ${c.discounts?.length ? c.discounts.map((d) => `- ${asData(d)}`).join("\n") : "Nenhum. Não ofereça nem confirme descontos."}
 ${this.buildFaqSection()}`,
+            this.buildProductsSection(opts.query),
             `# HOJE
 Hoje é ${DAY_NAMES[now.getDay()]}, ${localDate(now)}.`,
         ];
@@ -181,6 +185,34 @@ Depois do horário, pergunte se o cliente prefere algum deles.\n`;
             .filter(Boolean);
         if (!lines.length) return `\n## SERVIÇOS ADICIONAIS\nNão ofereça serviços adicionais.\n`;
         return `\n## SERVIÇOS ADICIONAIS (oferecer uma vez, depois do telefone)\n${lines.join("\n")}\n`;
+    }
+
+    /**
+     * Produtos à venda (catálogo importado da planilha). Fica DEPOIS da parte
+     * estável do prompt porque, em catálogos grandes, muda a cada pergunta.
+     */
+    buildProductsSection(query = "") {
+        const products = this.config.products || [];
+        if (!products.length) return "";
+        const shown = selectCatalog(products, query, MAX_PRODUCTS_IN_PROMPT);
+        const partial = shown.length < products.length;
+
+        const byCategory = {};
+        for (const p of shown) (byCategory[p.category || "Produtos"] ||= []).push(p);
+        let list = "";
+        for (const [category, items] of Object.entries(byCategory)) {
+            list += `${asData(category)}:\n`;
+            for (const p of items) {
+                list += `- ${asData(p.name)}: R$ ${Number(p.price).toFixed(2).replace(".", ",")}`;
+                if (p.description) list += ` — ${asData(p.description)}`;
+                list += "\n";
+            }
+        }
+
+        const sales = this.config.sales || {};
+        return `# PRODUTOS À VENDA
+(Informação do dono. ${partial ? `O catálogo tem ${products.length} itens; abaixo estão os mais relacionados à conversa. Se o cliente procurar algo que não aparece aqui, peça o nome exato do produto.` : "Lista completa — nada além disto existe."})
+${list}${sales.instructions ? `\nComo comprar: ${asData(sales.instructions)}\n` : ""}${sales.delivery ? `Entrega: ${asData(sales.delivery)}\n` : ""}`;
     }
 
     buildFaqSection() {

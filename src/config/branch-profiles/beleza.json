@@ -1,0 +1,41 @@
+{
+    "id": "beleza",
+    "nome": "Beleza e estética",
+    "ramos": ["barbearia", "salão", "salao", "cabeleireiro", "cabelereiro", "manicure", "pedicure", "esmalteria", "estética", "estetica", "sobrancelha", "depilação", "depilacao", "maquiagem", "spa", "tatuagem", "tattoo", "piercing"],
+    "termos": { "service": "serviço", "action": "agendar" },
+    "perguntasExtras": [
+        { "campo": "vendeProdutos", "pergunta": "Além dos serviços, você vende produtos (shampoo, pomada, esmalte, kits...)?", "porque": "Se vende, o bot também informa e oferece produtos." },
+        { "campo": "profissionalPorServico", "pergunta": "Cada profissional faz todos os serviços, ou tem quem faça só alguns?", "porque": "Evita marcar o serviço com quem não faz." },
+        { "campo": "atendeDomicilio", "pergunta": "Você atende a domicílio também, ou só no local?", "porque": "Muda endereço e regras de deslocamento." },
+        { "campo": "precisaAvaliacao", "pergunta": "Algum serviço precisa de avaliação antes (ex.: química, coloração, procedimento)?", "porque": "O bot avisa antes de agendar." }
+    ],
+    "catalogos": {
+        "servicos": {
+            "titulo": "Serviços",
+            "destino": "services",
+            "colunas": [
+                { "nome": "servico", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["serviço", "nome", "nome do servico"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "detalhes", "informacoes"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor", "price"] },
+                { "nome": "duracao_min", "campo": "duration", "tipo": "minutos", "obrigatoria": true, "aliases": ["duração", "duracao", "tempo", "minutos"] }
+            ],
+            "exemplos": [
+                ["Corte feminino", "Corte com lavagem e finalização", "80,00", "60"],
+                ["Escova progressiva", "Alisamento sem formol, cabelo até o ombro", "299,00", "180"]
+            ]
+        },
+        "produtos": {
+            "titulo": "Produtos à venda",
+            "destino": "products",
+            "colunas": [
+                { "nome": "produto", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["nome", "nome do produto", "item"] },
+                { "nome": "descricao", "campo": "description", "tipo": "texto", "aliases": ["descrição", "informacoes", "informações", "detalhes"] },
+                { "nome": "preco", "campo": "price", "tipo": "preco", "obrigatoria": true, "aliases": ["preço", "valor", "price"] }
+            ],
+            "exemplos": [
+                ["Escova para alisar cabelo", "Escova térmica alisadora, bivolt, sem formol", "299,00"],
+                ["Pomada modeladora", "Efeito matte, 120 g", "45,90"]
+            ]
+        }
+    }
+}

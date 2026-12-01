@@ -17,8 +17,14 @@ O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa
    - o número de WhatsApp em que o bot vai atender
 2. **Conversa com o Dave** (o meta-bot, no próprio site). Ele bate papo de forma informal e vai coletando o necessário: ramo, produtos/serviços, preços, durações, horários, endereço, equipe, formas de pagamento, regras, tom de voz, FAQ, e o **nome que a pessoa quer dar ao bot**.
 3. **Criação automática.** No fim, o sistema gera o bot personalizado, com o nome pedido, **no número que ela informou**.
+   - **Catálogo por planilha:** conforme o ramo, o site oferece um modelo (CSV) para baixar: produtos (nome, descrição, preço), cardápio (sabor, ingredientes, preço por tamanho), procedimentos (duração, preço, convênio) etc. O dono preenche e envia; o sistema revisa sozinho e aponta, linha por linha, o que corrigir.
+   - **Teste interno automático:** antes de mostrar ao dono, o sistema testa o bot criado (preços, serviço inexistente, dia fechado, fora do escopo). Só segue se passar.
+   - **Test-drive do dono:** o dono conversa com o bot como se fosse cliente. Se ele aprovar, segue para o pagamento; se não, diz o que mudar e o Dave ajusta.
 4. **Conexão do número.** O WhatsApp exige que o dono autorize o número (ver seção 8). O site mostra o código de pareamento e a pessoa digita no celular dela. É o único passo manual, e não dá para eliminar.
 5. **Teste grátis de 7 dias.** O bot já atende os clientes dela: conversa, tira dúvidas (FAQ), fala dos produtos, informa preços, agenda e marca compromissos.
+   - Na aprovação, o dono cadastra o cartão **na página do gateway de pagamento** (nunca no nosso sistema).
+   - Primeira cobrança só depois dos 7 dias: o valor do plano **proporcional ao restante do primeiro mês** (o mês menos os 7 dias grátis). Depois, mensalidade cheia.
+   - **Cancelamento a qualquer momento, sem multa nem restrição**, pelo site ou pelo WhatsApp.
 6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 120** (plano Essencial). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Sem pagamento, o bot pausa; pagou, volta na hora.
 
 Cada bot é **individual**: configuração, dados, conversas e agenda isolados. Mas **todos rodam no nosso servidor**. O cliente usa o serviço e nunca recebe código.
@@ -43,13 +49,14 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
    - Toda a lógica, os prompts e as configs ficam **só no servidor**. O site (navegador) é só uma tela: não leva prompt, regra de negócio nem chave.
    - Sem source maps em produção, sem chaves no front, `LICENSE` proprietária, `package.json` com `"private": true`.
    - Nenhum cliente recebe código ou cópia do bot.
-9. **Dados pessoais protegidos (LGPD).** Conversas, telefones, nomes e configs de clientes reais **nunca** vão para o Git nem para logs públicos. Configs reais geradas pelo onboarding ficam fora do repositório.
-10. **Testes obrigatórios.** Toda correção ou funcionalidade vem com teste. `npm test` precisa passar antes de qualquer commit. Bug de contaminação ou alucinação vira teste para nunca voltar.
-11. **Trabalhar por etapas.** Ao fim de cada etapa, parar e explicar ao Erling o que foi feito, passo a passo, antes de seguir.
-12. **Não supor o estado do código.** Ler o arquivo atual antes de afirmar o que está pronto ou faltando.
-13. **Arquivos completos.** Alteração grande = arquivo inteiro reescrito, não trechos soltos.
-14. **Terminal: Git Bash no Windows.** Comandos em sintaxe Git Bash (`/c/Users/...`).
-15. **Respostas em português.**
+9. **Cartão de crédito nunca passa pelo BotAí.** O número é digitado na página do gateway (Mercado Pago/Asaas/Stripe); guardamos só o código da assinatura. Nunca pedir cartão pelo chat.
+10. **Dados pessoais protegidos (LGPD).** Conversas, telefones, nomes e configs de clientes reais **nunca** vão para o Git nem para logs públicos. Configs reais geradas pelo onboarding ficam fora do repositório.
+11. **Testes obrigatórios.** Toda correção ou funcionalidade vem com teste. `npm test` precisa passar antes de qualquer commit. Bug de contaminação ou alucinação vira teste para nunca voltar.
+12. **Trabalhar por etapas.** Ao fim de cada etapa, parar e explicar ao Erling o que foi feito, passo a passo, antes de seguir.
+13. **Não supor o estado do código.** Ler o arquivo atual antes de afirmar o que está pronto ou faltando.
+14. **Arquivos completos.** Alteração grande = arquivo inteiro reescrito, não trechos soltos.
+15. **Terminal: Git Bash no Windows.** Comandos em sintaxe Git Bash (`/c/Users/...`).
+16. **Respostas em português.**
 
 ---
 
@@ -228,6 +235,10 @@ Banco único e gravação segura · conversas por negócio · agenda com sobrepo
 
 ### ✅ Etapa 2, Core genérico + anti-alucinação + anti-abuso (concluída)
 Core sem nenhum termo de ramo (com teste) · data de hoje e dias fechados no prompt · texto do dono tratado como dado · validador em tempo real com nova tentativa · escopo travado com marcador `[FORA_DO_ESCOPO]` · filtro antes da IA, strikes, cota por pessoa/plano, consumo de tokens · histórico limitado · `pizzaria-roma.json` virou pizzaria de verdade · 49 testes · benchmark 14/14 (duas rodadas) com Gemma 4 26B-A4B.
+
+### 🔄 Etapa 3, Dave inteligente (em andamento)
+**3A concluída:** perfis de ramo em `src/config/branch-profiles/*.json` (beleza, alimentação, saúde, comércio, genérico) com perguntas extras e modelos de planilha · leitor/revisor de planilha (`catalog.js`) com relatório linha a linha · modelos em `modelos/*.csv` (`node scripts/gerar-modelos.js`) · produtos no atendimento com preços protegidos pelo validador · catálogo grande: só itens relevantes no prompt · 65 testes · benchmark 16/16.
+**3B a fazer:** ficha inteligente do Dave (pensamento ligado), perguntas por perfil, resumo para confirmar, geração do JSON, teste interno automático, test-drive do dono.
 
 ### Próximas etapas
 3. **Dave completo:** horários e durações reais, resumo para confirmação, validação do JSON, não gerar duas vezes, usar as "dificuldades".

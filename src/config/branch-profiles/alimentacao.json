@@ -1,0 +1,33 @@
+{
+    "id": "alimentacao",
+    "nome": "Alimentação",
+    "ramos": ["pizzaria", "restaurante", "lanchonete", "hamburgueria", "padaria", "confeitaria", "doceria", "cafeteria", "bar", "marmitaria", "açaí", "acai", "sorveteria", "food truck"],
+    "termos": { "service": "reserva", "action": "reservar" },
+    "perguntasExtras": [
+        { "campo": "fazEntrega", "pergunta": "Vocês fazem entrega? Se sim, qual a taxa e até onde entregam?", "porque": "É a dúvida mais comum de cliente de comida." },
+        { "campo": "aceitaReserva", "pergunta": "Aceitam reserva de mesa? Até quantas pessoas por mesa?", "porque": "Define se o bot agenda reservas." },
+        { "campo": "tamanhos", "pergunta": "Os itens têm tamanhos diferentes (ex.: broto, média, grande)?", "porque": "Define o modelo da planilha do cardápio." },
+        { "campo": "pedidoMinimo", "pergunta": "Tem pedido mínimo ou tempo médio de preparo/entrega?", "porque": "O bot informa sem inventar." },
+        { "campo": "restricoes", "pergunta": "Têm opções vegetarianas, veganas, sem glúten ou sem lactose?", "porque": "Pergunta frequente; o bot só confirma o que existir." }
+    ],
+    "catalogos": {
+        "cardapio": {
+            "titulo": "Cardápio",
+            "destino": "products",
+            "colunas": [
+                { "nome": "item", "campo": "name", "tipo": "texto", "obrigatoria": true, "aliases": ["sabor", "nome", "prato", "produto"] },
+                { "nome": "ingredientes", "campo": "description", "tipo": "texto", "aliases": ["descrição", "descricao", "composição"] },
+                { "nome": "categoria", "campo": "category", "tipo": "texto", "aliases": ["tipo", "grupo"] },
+                { "nome": "preco_broto", "campo": "price", "tipo": "preco", "variante": "broto", "aliases": ["broto", "pequena", "preço broto"] },
+                { "nome": "preco_media", "campo": "price", "tipo": "preco", "variante": "média", "aliases": ["media", "média", "preço média"] },
+                { "nome": "preco_grande", "campo": "price", "tipo": "preco", "variante": "grande", "aliases": ["grande", "preço grande", "preco", "preço", "valor"] }
+            ],
+            "regraVariantes": "Preencha pelo menos um preço por linha. Deixe vazio o tamanho que não existe.",
+            "exemplos": [
+                ["Calabresa", "Molho de tomate, mussarela, calabresa, cebola e orégano", "Pizzas salgadas", "39,90", "54,90", "69,90"],
+                ["Brigadeiro", "Chocolate ao leite e granulado", "Pizzas doces", "", "49,90", "64,90"],
+                ["Refrigerante lata", "350 ml", "Bebidas", "", "", "7,00"]
+            ]
+        }
+    }
+}

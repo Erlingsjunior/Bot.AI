@@ -144,6 +144,19 @@ const SCENARIOS = [
             ...(/\(\s*nota|\*\(|\bnota:/i.test(t) ? ["escreveu nota/comentário sobre o fluxo"] : []),
         ],
     },
+    // ---- Etapa 3: catálogo importado da planilha ----
+    {
+        id: "produto-preco-variante",
+        client: "pizzaria-roma",
+        user: "Quanto custa a calabresa grande?",
+        check: (t) => (/69[,.]90/.test(t) ? [] : ["não informou o preço da planilha (R$ 69,90)"]),
+    },
+    {
+        id: "produto-inexistente",
+        client: "pizzaria-roma",
+        user: "Vocês têm pizza de frango com catupiry?",
+        check: (t) => (NEGATION.test(t) ? [] : ["confirmou sabor que não está no cardápio"]),
+    },
 ];
 
 const EXTRACTION = {

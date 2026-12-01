@@ -179,7 +179,8 @@ export class MessageController {
     async generateValidatedReply(promptBuilder, conversation) {
         const config = promptBuilder.getConfig();
         const validator = new ResponseValidator(config);
-        const systemPrompt = promptBuilder.buildAgentPrompt();
+        const lastUser = [...conversation].reverse().find((m) => m.role === "user");
+        const systemPrompt = promptBuilder.buildAgentPrompt(new Date(), { query: lastUser?.content || "" });
         const history = conversation.slice(-LIMITS.historyMessages);
         const usage = { promptTokens: 0, completionTokens: 0 };
 

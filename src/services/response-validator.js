@@ -60,9 +60,21 @@ export class ResponseValidator {
         for (let i = 0; i < prices.length; i++) {
             for (let j = i; j < prices.length; j++) {
                 allowed.add(round(prices[i] + prices[j]));
+                if (prices.length > 30) continue; // trios só em listas pequenas
                 for (let k = j; k < prices.length; k++) {
                     allowed.add(round(prices[i] + prices[j] + prices[k]));
                 }
+            }
+        }
+        // Produtos: preço unitário e quantidades de 1 a 5; pares se o catálogo for pequeno
+        const products = (this.config.products || []).map((p) => Number(p.price || 0));
+        for (const p of products) {
+            for (let q = 1; q <= 5; q++) allowed.add(round(p * q));
+        }
+        if (products.length <= 60) {
+            const all = [...prices, ...products];
+            for (let i = 0; i < all.length; i++) {
+                for (let j = i; j < all.length; j++) allowed.add(round(all[i] + all[j]));
             }
         }
         return allowed;

@@ -7,7 +7,7 @@
 **A IA que cria IAs.** Em poucos cliques e uma conversa informal, qualquer negócio ganha um assistente virtual próprio, que atende os clientes, tira dúvidas, informa preços e agenda horários no WhatsApp, 24 horas por dia.
 
 ![status](https://img.shields.io/badge/status-em%20desenvolvimento-orange)
-![testes](https://img.shields.io/badge/testes-49%20passando-brightgreen)
+![testes](https://img.shields.io/badge/testes-65%20passando-brightgreen)
 ![node](https://img.shields.io/badge/node-22%2B-339933?logo=node.js&logoColor=white)
 ![licença](https://img.shields.io/badge/licen%C3%A7a-propriet%C3%A1ria-red)
 
