@@ -1,0 +1,61 @@
+{
+    "id": "dr-joao",
+    "active": true,
+
+    "business": {
+        "name": "Dr. João Silva - Clínica Médica",
+        "type": "clínica médica",
+        "category": "saúde",
+        "phone": "5511988887777",
+        "address": "Av. Paulista, 1000 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Clara",
+        "personality": "profissional, empática e objetiva",
+        "greeting": "Olá! Sou a Clara, assistente do Dr. João Silva. Qual tipo de consulta você precisa?"
+    },
+
+    "schedule": {
+        "hours": { "start": "08:00", "end": "18:00" },
+        "days": [1, 2, 3, 4, 5],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "consulta",
+            "name": "Consulta Clínica Geral",
+            "category": "Consultas",
+            "price": 250.0,
+            "duration": 30,
+            "emoji": "🩺"
+        },
+        {
+            "id": "retorno",
+            "name": "Retorno",
+            "category": "Consultas",
+            "price": 150.0,
+            "duration": 20,
+            "emoji": "📋"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": false
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Cartão", "Convênio"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "collectCPF": true
+    }
+}

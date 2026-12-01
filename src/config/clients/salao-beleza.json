@@ -1,0 +1,90 @@
+{
+    "id": "salao-beleza-ai",
+    "active": true,
+
+    "business": {
+        "name": "Salão Beleza AI",
+        "type": "salão de beleza",
+        "category": "estética",
+        "phone": "5511999998888",
+        "address": "Rua das Flores, 456 - São Paulo, SP",
+        "description": "Salão moderno com profissionais especializados"
+    },
+
+    "ai": {
+        "name": "Sofia",
+        "personality": "profissional, moderna e acolhedora",
+        "greeting": "Olá! ✨ Sou a Sofia, assistente virtual do Salão Beleza AI. Como posso te deixar ainda mais linda(o) hoje?"
+    },
+
+    "schedule": {
+        "hours": { "start": "09:00", "end": "19:00" },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 30,
+        "daysOff": ["2025-12-25", "2025-01-01"]
+    },
+
+    "services": [
+        {
+            "id": "corte-fem",
+            "name": "Corte Feminino",
+            "category": "Cabelo",
+            "price": 80.0,
+            "duration": 60,
+            "emoji": "💇‍♀️"
+        },
+        {
+            "id": "corte-masc",
+            "name": "Corte Masculino",
+            "category": "Cabelo",
+            "price": 50.0,
+            "duration": 45,
+            "emoji": "💈"
+        },
+        {
+            "id": "manicure",
+            "name": "Manicure",
+            "category": "Unhas",
+            "price": 40.0,
+            "duration": 60,
+            "emoji": "💅"
+        }
+    ],
+
+    "professionals": {
+        "enabled": true,
+        "list": [
+            { "name": "Carla", "specialty": "Coloração" },
+            { "name": "Roberto", "specialty": "Cortes Masculinos" },
+            { "name": "Ana", "specialty": "Unhas" }
+        ],
+        "allowChoice": true,
+        "question": "Temos Carla, Roberto e Ana disponíveis. Tem alguma preferência?"
+    },
+
+    "upsell": {
+        "enabled": true,
+        "message": "Aproveita que já está agendada, quer adicionar mais algum serviço? 😊",
+        "rules": [
+            { "if_service": "corte-fem", "suggest": ["hidratacao", "escova"] },
+            { "if_service": "manicure", "suggest": ["pedicure"] }
+        ]
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Débito", "Crédito"],
+        "requiresAdvance": false
+    },
+
+    "messages": {
+        "confirmation": "✅ AGENDAMENTO CONFIRMADO!\n\n👤 {name}\n📱 {phone}\n💇 {services}\n📅 {date}\n⏰ {time}\n💰 R$ {total}\n\n📍 Rua das Flores, 456\n\nTe vejo lá! ✨"
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "allowReschedule": true,
+        "collectEmail": false,
+        "askReturningCustomer": true
+    }
+}

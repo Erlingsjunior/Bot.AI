@@ -1,0 +1,73 @@
+{
+    "id": "acupuntura-modelo",
+    "active": true,
+
+    "business": {
+        "name": "Espaço Zen - Acupuntura",
+        "type": "acupuntura",
+        "category": "saúde",
+        "phone": "5511977776666",
+        "address": "Rua da Paz, 88 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Mei",
+        "personality": "tranquila, profissional e acolhedora",
+        "greeting": "Olá! Sou a Mei do Espaço Zen. Qual tratamento você gostaria de agendar?"
+    },
+
+    "schedule": {
+        "hours": { "start": "09:00", "end": "18:00" },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 60
+    },
+
+    "services": [
+        {
+            "id": "acupuntura",
+            "name": "Acupuntura",
+            "category": "Tratamentos",
+            "price": 150.0,
+            "duration": 60,
+            "emoji": "🩹"
+        },
+        {
+            "id": "auriculoterapia",
+            "name": "Auriculoterapia",
+            "category": "Tratamentos",
+            "price": 80.0,
+            "duration": 30,
+            "emoji": "👂"
+        },
+        {
+            "id": "ventosa",
+            "name": "Ventosaterapia",
+            "category": "Tratamentos",
+            "price": 100.0,
+            "duration": 40,
+            "emoji": "🔥"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": true,
+        "message": "Quer combinar com outro tratamento complementar?",
+        "rules": [
+            { "if_service": "acupuntura", "suggest": ["auriculoterapia"] }
+        ]
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true
+    }
+}

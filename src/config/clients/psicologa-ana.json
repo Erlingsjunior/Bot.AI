@@ -1,0 +1,75 @@
+{
+    "id": "psicologa-ana",
+    "active": true,
+
+    "business": {
+        "name": "Dra. Ana Paula - Psicologia",
+        "type": "psicólogo",
+        "category": "saúde",
+        "phone": "5511988887777",
+        "address": "Av. Paulista, 1500 - São Paulo, SP",
+        "description": "Terapia individual e de casal"
+    },
+
+    "ai": {
+        "name": "Assistente Virtual",
+        "personality": "acolhedora, profissional e empática",
+        "greeting": "Olá! Sou a assistente da Dra. Ana Paula. Qual tipo de sessão você gostaria de agendar?"
+    },
+
+    "schedule": {
+        "hours": {
+            "start": "08:00",
+            "end": "19:00"
+        },
+        "days": [1, 2, 3, 4, 5],
+        "interval": 60
+    },
+
+    "services": [
+        {
+            "id": "terapia-individual",
+            "name": "Terapia Individual",
+            "category": "Atendimento",
+            "price": 200.0,
+            "duration": 50,
+            "emoji": "🧠"
+        },
+        {
+            "id": "primeira-sessao",
+            "name": "Primeira Sessão (Avaliação)",
+            "category": "Atendimento",
+            "price": 200.0,
+            "duration": 60,
+            "emoji": "📋"
+        },
+        {
+            "id": "terapia-casal",
+            "name": "Terapia de Casal",
+            "category": "Atendimento",
+            "price": 300.0,
+            "duration": 60,
+            "emoji": "👥"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": false
+    },
+
+    "payments": {
+        "methods": ["PIX", "Transferência"],
+        "requiresAdvance": true,
+        "advancePercentage": 50
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "collectCPF": true
+    }
+}

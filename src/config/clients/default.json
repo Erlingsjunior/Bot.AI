@@ -1,0 +1,57 @@
+{
+    "id": "default",
+    "active": true,
+
+    "business": {
+        "name": "BotAi Demo",
+        "type": "serviço",
+        "category": "geral",
+        "phone": "5511999999999",
+        "address": "São Paulo, SP",
+        "description": "Sistema de agendamento inteligente"
+    },
+
+    "ai": {
+        "name": "Sofia",
+        "personality": "profissional, eficiente e amigável",
+        "greeting": "Olá! Sou a Sofia. Qual atendimento você quer agendar?"
+    },
+
+    "schedule": {
+        "hours": {
+            "start": "09:00",
+            "end": "18:00"
+        },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "atendimento",
+            "name": "Atendimento Geral",
+            "category": "Serviços",
+            "price": 100.0,
+            "duration": 60,
+            "emoji": "📋"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": false
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true
+    }
+}

@@ -1,0 +1,87 @@
+{
+    "id": "barbearia-estilo",
+    "active": true,
+
+    "business": {
+        "name": "Barbearia Estilo",
+        "type": "barbearia",
+        "category": "beleza",
+        "phone": "5511999998888",
+        "address": "Rua Exemplo, 123 - São Paulo, SP",
+        "description": "Cortes modernos e barba impecável"
+    },
+
+    "ai": {
+        "name": "Bruno",
+        "personality": "descontraído, profissional e direto",
+        "greeting": "E aí, mano! Sou o Bruno da Barbearia Estilo. Qual serviço você quer marcar?"
+    },
+
+    "schedule": {
+        "hours": {
+            "start": "09:00",
+            "end": "20:00"
+        },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "corte-masc",
+            "name": "Corte Masculino",
+            "category": "Cabelo",
+            "price": 50.0,
+            "duration": 45,
+            "emoji": "✂️"
+        },
+        {
+            "id": "barba",
+            "name": "Barba",
+            "category": "Cabelo",
+            "price": 40.0,
+            "duration": 30,
+            "emoji": "💈"
+        },
+        {
+            "id": "corte-barba",
+            "name": "Corte + Barba",
+            "category": "Combo",
+            "price": 80.0,
+            "duration": 60,
+            "emoji": "✂️💈"
+        },
+        {
+            "id": "sobrancelha",
+            "name": "Sobrancelha",
+            "category": "Acabamento",
+            "price": 20.0,
+            "duration": 15,
+            "emoji": "👁️"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": true,
+        "message": "Aproveita, quer adicionar mais algum serviço?",
+        "rules": [
+            { "if_service": "corte-masc", "suggest": ["barba", "sobrancelha"] },
+            { "if_service": "barba", "suggest": ["sobrancelha"] }
+        ]
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Débito", "Crédito"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "askReturningCustomer": true
+    }
+}

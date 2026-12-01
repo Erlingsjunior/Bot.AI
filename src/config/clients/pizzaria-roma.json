@@ -1,0 +1,65 @@
+{
+    "id": "clinico-modelo",
+    "active": true,
+
+    "business": {
+        "name": "Dr. Roberto Silva - Clínica Geral",
+        "type": "clínico geral",
+        "category": "saúde",
+        "phone": "5511955554444",
+        "address": "Av. da Saúde, 456 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Júlia",
+        "personality": "profissional, atenciosa e eficiente",
+        "greeting": "Olá! Sou a Júlia, assistente do Dr. Roberto. Qual tipo de consulta você precisa?"
+    },
+
+    "schedule": {
+        "hours": {
+            "start": "08:00",
+            "end": "17:00"
+        },
+        "days": [1, 2, 3, 4, 5],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "consulta",
+            "name": "Consulta Clínica Geral",
+            "category": "Atendimento",
+            "price": 250.0,
+            "duration": 30,
+            "emoji": "🩺"
+        },
+        {
+            "id": "retorno",
+            "name": "Retorno",
+            "category": "Atendimento",
+            "price": 150.0,
+            "duration": 20,
+            "emoji": "📋"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": false
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Cartão", "Convênio"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "collectCPF": true,
+        "collectEmail": false
+    }
+}

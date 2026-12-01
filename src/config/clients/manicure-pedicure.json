@@ -1,0 +1,91 @@
+{
+    "id": "manicure-modelo",
+    "active": true,
+
+    "business": {
+        "name": "Studio da Ju - Nails",
+        "type": "manicure",
+        "category": "beleza",
+        "phone": "5511944443333",
+        "address": "Rua das Unhas, 321 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Juju",
+        "personality": "descontraída, animada e atenciosa",
+        "greeting": "Oi, linda! Sou a Juju do Studio da Ju. Qual serviço você quer agendar?"
+    },
+
+    "schedule": {
+        "hours": { "start": "09:00", "end": "19:00" },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 60
+    },
+
+    "services": [
+        {
+            "id": "manicure",
+            "name": "Manicure",
+            "category": "Mãos",
+            "price": 50.0,
+            "duration": 60,
+            "emoji": "💅"
+        },
+        {
+            "id": "pedicure",
+            "name": "Pedicure",
+            "category": "Pés",
+            "price": 60.0,
+            "duration": 60,
+            "emoji": "🦶"
+        },
+        {
+            "id": "mani-pedi",
+            "name": "Mani + Pedi",
+            "category": "Combo",
+            "price": 100.0,
+            "duration": 90,
+            "emoji": "💅🦶"
+        },
+        {
+            "id": "unha-gel",
+            "name": "Unha em Gel",
+            "category": "Especiais",
+            "price": 80.0,
+            "duration": 90,
+            "emoji": "✨"
+        },
+        {
+            "id": "nail-art",
+            "name": "Nail Art",
+            "category": "Especiais",
+            "price": 30.0,
+            "duration": 30,
+            "emoji": "🎨"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": true,
+        "message": "Quer aproveitar e fazer mais alguma coisa nas unhas?",
+        "rules": [
+            { "if_service": "manicure", "suggest": ["pedicure", "nail-art"] },
+            { "if_service": "pedicure", "suggest": ["manicure"] }
+        ]
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Débito", "Crédito"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "askReturningCustomer": true
+    }
+}

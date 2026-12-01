@@ -1,0 +1,98 @@
+{
+    "id": "salao-feminino-modelo",
+    "active": true,
+
+    "business": {
+        "name": "Salão Beleza Pura",
+        "type": "cabeleireiro",
+        "category": "beleza",
+        "phone": "5511933332222",
+        "address": "Rua das Flores, 555 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Sofia",
+        "personality": "elegante, atenciosa e profissional",
+        "greeting": "Olá, linda! Sou a Sofia do Salão Beleza Pura. Qual serviço você quer agendar?"
+    },
+
+    "schedule": {
+        "hours": { "start": "09:00", "end": "19:00" },
+        "days": [1, 2, 3, 4, 5, 6],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "corte-fem",
+            "name": "Corte Feminino",
+            "category": "Cabelo",
+            "price": 80.0,
+            "duration": 60,
+            "emoji": "✂️"
+        },
+        {
+            "id": "coloracao",
+            "name": "Coloração",
+            "category": "Cabelo",
+            "price": 150.0,
+            "duration": 120,
+            "emoji": "🎨"
+        },
+        {
+            "id": "escova",
+            "name": "Escova",
+            "category": "Penteado",
+            "price": 60.0,
+            "duration": 45,
+            "emoji": "💨"
+        },
+        {
+            "id": "hidratacao",
+            "name": "Hidratação",
+            "category": "Tratamento",
+            "price": 80.0,
+            "duration": 60,
+            "emoji": "💧"
+        },
+        {
+            "id": "luzes",
+            "name": "Luzes / Reflexos",
+            "category": "Cabelo",
+            "price": 200.0,
+            "duration": 150,
+            "emoji": "✨"
+        }
+    ],
+
+    "professionals": {
+        "enabled": true,
+        "list": [
+            { "name": "Carla", "specialty": "Coloração" },
+            { "name": "Marina", "specialty": "Cortes" },
+            { "name": "Beatriz", "specialty": "Tratamentos" }
+        ],
+        "allowChoice": true,
+        "question": "Prefere alguma profissional específica?"
+    },
+
+    "upsell": {
+        "enabled": true,
+        "message": "Quer aproveitar e fazer mais algum serviço?",
+        "rules": [
+            { "if_service": "corte-fem", "suggest": ["escova", "hidratacao"] },
+            { "if_service": "coloracao", "suggest": ["hidratacao", "escova"] }
+        ]
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Débito", "Crédito"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "askReturningCustomer": true
+    }
+}

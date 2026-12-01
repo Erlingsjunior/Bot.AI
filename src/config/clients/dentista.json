@@ -1,0 +1,78 @@
+{
+    "id": "dentista-modelo",
+    "active": true,
+
+    "business": {
+        "name": "Dr. Carlos - Odontologia",
+        "type": "dentista",
+        "category": "saúde",
+        "phone": "5511966665555",
+        "address": "Rua dos Dentes, 789 - São Paulo, SP"
+    },
+
+    "ai": {
+        "name": "Carla",
+        "personality": "profissional, tranquilizadora e eficiente",
+        "greeting": "Olá! Sou a Carla, assistente do Dr. Carlos. Qual procedimento você precisa agendar?"
+    },
+
+    "schedule": {
+        "hours": { "start": "08:00", "end": "18:00" },
+        "days": [1, 2, 3, 4, 5],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "consulta",
+            "name": "Consulta / Avaliação",
+            "category": "Atendimento",
+            "price": 150.0,
+            "duration": 30,
+            "emoji": "🦷"
+        },
+        {
+            "id": "limpeza",
+            "name": "Limpeza Dental",
+            "category": "Procedimentos",
+            "price": 200.0,
+            "duration": 60,
+            "emoji": "✨"
+        },
+        {
+            "id": "restauracao",
+            "name": "Restauração",
+            "category": "Procedimentos",
+            "price": 300.0,
+            "duration": 60,
+            "emoji": "🔧"
+        },
+        {
+            "id": "clareamento",
+            "name": "Clareamento",
+            "category": "Estética",
+            "price": 800.0,
+            "duration": 90,
+            "emoji": "💎"
+        }
+    ],
+
+    "professionals": {
+        "enabled": false
+    },
+
+    "upsell": {
+        "enabled": false
+    },
+
+    "payments": {
+        "methods": ["Dinheiro", "PIX", "Cartão"],
+        "requiresAdvance": false
+    },
+
+    "features": {
+        "reminder24h": true,
+        "allowCancellation": true,
+        "collectCPF": true
+    }
+}
