@@ -1,5 +1,5 @@
 import { LLMService } from "../services/llm.js";
-import { Database } from "../services/database.js";
+import { getDatabase } from "../services/database.js";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { PromptBuilder } from "../config/prompt-builder.js";
 import {
@@ -10,10 +10,12 @@ import fs from "fs/promises";
 import path from "path";
 import { addClient } from "../config/client-mapper.js";
 
+const ONBOARDING_ID = "botai-onboarding";
+
 export class OnboardingController {
     constructor() {
         this.llm = new LLMService();
-        this.db = new Database();
+        this.db = getDatabase();
         this.whatsapp = new WhatsAppService();
         this.initialized = false;
     }
@@ -46,7 +48,7 @@ export class OnboardingController {
             }
 
             // Buscar histórico
-            let conversation = this.db.getConversation(phone);
+            let conversation = this.db.getConversation(ONBOARDING_ID, phone);
             
             // Adicionar mensagem do usuário
             conversation.push({
@@ -84,7 +86,7 @@ export class OnboardingController {
             });
 
             // Salvar conversa
-            await this.db.saveConversation(phone, conversation);
+            await this.db.saveConversation(ONBOARDING_ID, phone, conversation);
 
             // Tentar extrair dados estruturados
             await this.tryExtractOnboardingData(phone, conversation);
@@ -332,7 +334,7 @@ Obrigado por usar o BotAI! 🚀
             await this.whatsapp.send(phone, confirmationMessage);
 
             // Limpar o histórico do Dave para ele não ficar "preso" no contexto e começar a fingir que é o bot criado!
-            await this.db.clearConversation(phone);
+            await this.db.clearConversation(ONBOARDING_ID, phone);
 
             console.log("🎉 Onboarding finalizado com sucesso!");
         } catch (error) {

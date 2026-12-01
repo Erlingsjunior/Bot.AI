@@ -2,93 +2,152 @@ import fs from "fs/promises";
 import path from "path";
 import { GoogleCalendarService } from "./google-calendar.js";
 
-const DB_FILE = "./data/db.json";
+const DEFAULT_DB_FILE = process.env.BOTAI_DB_FILE || "./data/db.json";
+const DEFAULT_DURATION = 60; // minutos, quando o serviço não informa
+
+/**
+ * Converte "HH:MM" em minutos desde 00:00
+ */
+function toMinutes(time) {
+    const [h, m] = String(time).split(":").map(Number);
+    return h * 60 + (m || 0);
+}
+
+/**
+ * Converte minutos desde 00:00 em "HH:MM"
+ */
+function toTime(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
 
 export class Database {
-    constructor() {
-        this.data = {
-            conversations: {}, // { "telefone": [mensagens] }
-            appointments: [], // Array de agendamentos
-            clients: {}, // { "clientId": config }
-            trials: [], // Trials ativos
-        };
+    /**
+     * @param {string} filePath - caminho do arquivo JSON (testes usam um arquivo temporário)
+     */
+    constructor(filePath = DEFAULT_DB_FILE) {
+        this.filePath = filePath;
+        this.data = Database.emptyData();
         this.initialized = false;
         this.calendar = new GoogleCalendarService();
+
+        // Fila de gravação: garante que duas gravações nunca se atropelem
+        this.saveQueue = Promise.resolve();
+    }
+
+    static emptyData() {
+        return {
+            conversations: {}, // { "clientId:telefone": [mensagens] }
+            appointments: [], // Array de agendamentos
+            clients: {}, // { "clientId": config }
+            trials: [], // Trials
+        };
     }
 
     /**
-     * Inicializa o banco de dados
+     * Inicializa o banco de dados (pode ser chamado várias vezes, só carrega uma)
      */
     async init() {
+        if (this.initialized) return;
+
         try {
-            const content = await fs.readFile(DB_FILE, "utf8");
-            this.data = JSON.parse(content);
-            this.initialized = true;
+            const content = await fs.readFile(this.filePath, "utf8");
+            this.data = { ...Database.emptyData(), ...JSON.parse(content) };
             console.log("✅ Banco de dados carregado");
             console.log(
                 `📊 ${Object.keys(this.data.conversations).length} conversas`
             );
             console.log(`📅 ${this.data.appointments.length} agendamentos`);
-
-            // Inicializar Calendar
-            await this.calendar.init();
         } catch (error) {
+            if (error.code !== "ENOENT") {
+                // Arquivo existe mas está corrompido: NÃO sobrescrever, avisar
+                throw new Error(
+                    `Banco de dados ilegível (${this.filePath}): ${error.message}`
+                );
+            }
             console.log("📝 Criando novo banco de dados...");
             await this.save();
-            this.initialized = true;
         }
+
+        await this.calendar.init();
+        this.initialized = true;
     }
 
     /**
-     * Salva no disco
+     * Salva no disco (em fila e de forma atômica: grava em .tmp e renomeia)
      */
-    async save() {
-        try {
-            await fs.mkdir("./data", { recursive: true });
-            await fs.writeFile(DB_FILE, JSON.stringify(this.data, null, 2));
-            console.log("💾 Dados salvos");
-        } catch (error) {
-            console.error("❌ Erro ao salvar:", error.message);
-        }
+    save() {
+        this.saveQueue = this.saveQueue
+            .catch(() => {})
+            .then(async () => {
+                const dir = path.dirname(this.filePath);
+                const tmp = `${this.filePath}.tmp`;
+                await fs.mkdir(dir, { recursive: true });
+                await fs.writeFile(tmp, JSON.stringify(this.data, null, 2));
+                await fs.rename(tmp, this.filePath);
+            })
+            .catch((error) => {
+                console.error("❌ Erro ao salvar:", error.message);
+            });
+        return this.saveQueue;
     }
 
     // ==========================================
-    // CONVERSAS
+    // CONVERSAS (separadas por negócio)
     // ==========================================
 
     /**
-     * Busca histórico de conversa
+     * Chave da conversa: a mesma pessoa falando com dois negócios
+     * tem duas conversas diferentes (isolamento entre clientes).
      */
-    getConversation(phone) {
-        return this.data.conversations[phone] || [];
+    static conversationKey(clientId, phone) {
+        const cleanPhone = String(phone).replace(/\D/g, "");
+        return `${clientId}:${cleanPhone}`;
+    }
+
+    /**
+     * Busca histórico de conversa (retorna uma cópia)
+     */
+    getConversation(clientId, phone) {
+        const key = Database.conversationKey(clientId, phone);
+        return [...(this.data.conversations[key] || [])];
     }
 
     /**
      * Salva conversa
      */
-    async saveConversation(phone, messages) {
-        this.data.conversations[phone] = messages;
+    async saveConversation(clientId, phone, messages) {
+        const key = Database.conversationKey(clientId, phone);
+        this.data.conversations[key] = messages;
         await this.save();
     }
 
     /**
      * Limpa conversa (para recomeçar)
      */
-    async clearConversation(phone) {
-        delete this.data.conversations[phone];
+    async clearConversation(clientId, phone) {
+        const key = Database.conversationKey(clientId, phone);
+        delete this.data.conversations[key];
         await this.save();
-        console.log(`🗑️  Conversa de ${phone} limpa`);
+        console.log(`🗑️  Conversa ${key} limpa`);
     }
 
     /**
      * Lista todas as conversas ativas
      */
     getAllConversations() {
-        return Object.keys(this.data.conversations).map((phone) => ({
-            phone,
-            messageCount: this.data.conversations[phone].length,
-            lastMessage: this.data.conversations[phone].slice(-1)[0],
-        }));
+        return Object.keys(this.data.conversations).map((key) => {
+            const [clientId, phone] = key.includes(":")
+                ? key.split(":")
+                : [null, key];
+            return {
+                clientId,
+                phone,
+                messageCount: this.data.conversations[key].length,
+                lastMessage: this.data.conversations[key].slice(-1)[0],
+            };
+        });
     }
 
     // ==========================================
@@ -99,11 +158,12 @@ export class Database {
      * Salva um novo agendamento
      */
     async saveAppointment(appointment) {
-        const id = Date.now().toString();
+        const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
         const newAppointment = {
             id,
             ...appointment,
+            duracao: appointment.duracao || DEFAULT_DURATION,
             createdAt: new Date().toISOString(),
             status: "confirmado",
         };
@@ -115,26 +175,27 @@ export class Database {
 
         // Tentar salvar no Google Calendar
         const clientConfig = this.getClientConfig(appointment.clientId);
-        if (clientConfig && clientConfig.features?.googleCalendar) {
+        if (clientConfig?.features?.googleCalendar && clientConfig.googleRefreshToken) {
             console.log("📅 Sincronizando com Google Calendar...");
-            
-            // Calcular horário de fim
-            const duration = 60; // Default 60 min se não tiver info
-            const startDateTime = `${appointment.data}T${appointment.hora}:00`;
-            const endDateTime = new Date(new Date(startDateTime).getTime() + duration * 60000).toISOString();
 
+            const startDateTime = `${appointment.data}T${appointment.hora}:00`;
+            const endDateTime = new Date(
+                new Date(startDateTime).getTime() +
+                    newAppointment.duracao * 60000
+            ).toISOString();
+
+            const servicos = (appointment.servicos || []).join(", ");
             const eventData = {
-                summary: `${appointment.nome} - ${appointment.servicos.join(", ")}`,
-                description: `Cliente: ${appointment.nome}\nTelefone: ${appointment.telefone}\nServiços: ${appointment.servicos.join(", ")}\nProfissional: ${appointment.profissional || "Não especificado"}`,
+                summary: `${appointment.nome} - ${servicos}`,
+                description: `Cliente: ${appointment.nome}\nTelefone: ${appointment.telefone}\nServiços: ${servicos}\nProfissional: ${appointment.profissional || "Não especificado"}`,
                 start: startDateTime,
-                end: endDateTime
+                end: endDateTime,
             };
 
-            // Usar ID do calendário do cliente se tiver, senão usa primary
             const calendarId = clientConfig.googleCalendarId || "primary";
-            const authTokens = clientConfig.googleRefreshToken ? { refresh_token: clientConfig.googleRefreshToken } : null;
-            
-            await this.calendar.createEvent(calendarId, eventData, authTokens);
+            await this.calendar.createEvent(calendarId, eventData, {
+                refresh_token: clientConfig.googleRefreshToken,
+            });
         }
 
         return id;
@@ -202,31 +263,40 @@ export class Database {
     // ==========================================
 
     /**
-     * Verifica se horário está disponível
+     * Verifica se o intervalo [time, time+duration) está livre para o negócio.
+     * Considera sobreposição (não só horário idêntico).
      */
-    async checkAvailability(date, time, clientId = "default") {
-        // 1. Checar DB local
-        const existing = this.data.appointments.find(
-            (a) =>
-                a.data === date &&
-                a.hora === time &&
-                a.status === "confirmado" &&
-                a.clientId === clientId
-        );
+    async checkAvailability(date, time, clientId = "default", duration = DEFAULT_DURATION) {
+        const start = toMinutes(time);
+        const end = start + duration;
 
-        if (existing) {
+        // 1. Checar DB local (só agendamentos DESTE negócio)
+        const conflict = this.data.appointments.find((a) => {
+            if (a.clientId !== clientId) return false;
+            if (a.data !== date) return false;
+            if (a.status !== "confirmado") return false;
+            const aStart = toMinutes(a.hora);
+            const aEnd = aStart + (a.duracao || DEFAULT_DURATION);
+            return aStart < end && start < aEnd;
+        });
+
+        if (conflict) {
             console.log(`⏰ Horário ${date} ${time} ocupado no DB local`);
             return false;
         }
 
-        // 2. Checar Google Calendar (se habilitado)
+        // 2. Checar Google Calendar (se o negócio conectou)
         const clientConfig = this.getClientConfig(clientId);
-        if (clientConfig && clientConfig.features?.googleCalendar) {
+        if (clientConfig?.features?.googleCalendar && clientConfig.googleRefreshToken) {
             const calendarId = clientConfig.googleCalendarId || "primary";
-            const authTokens = clientConfig.googleRefreshToken ? { refresh_token: clientConfig.googleRefreshToken } : null;
-            
-            const isFree = await this.calendar.checkAvailability(calendarId, date, time, 60, authTokens);
-            
+            const isFree = await this.calendar.checkAvailability(
+                calendarId,
+                date,
+                time,
+                duration,
+                { refresh_token: clientConfig.googleRefreshToken }
+            );
+
             if (!isFree) {
                 console.log(`⏰ Horário ${date} ${time} ocupado no Google Calendar`);
                 return false;
@@ -237,47 +307,37 @@ export class Database {
     }
 
     /**
-     * Gera horários alternativos disponíveis
+     * Gera até 3 horários alternativos disponíveis no mesmo dia,
+     * respeitando o horário de funcionamento do negócio.
+     *
+     * @param {object} options - { duration, hours: { start, end }, interval }
      */
-    async getSuggestedTimes(date, requestedTime, clientId = "default") {
-        const [hour, minute] = requestedTime.split(":").map(Number);
+    async getSuggestedTimes(date, requestedTime, clientId = "default", options = {}) {
+        const duration = options.duration || DEFAULT_DURATION;
+        const open = toMinutes(options.hours?.start || "09:00");
+        const close = toMinutes(options.hours?.end || "18:00");
+        const step = options.interval || 30;
+        const requested = toMinutes(requestedTime);
+
+        // Candidatos dentro do expediente, ordenados por proximidade do pedido
+        const candidates = [];
+        for (let t = open; t + duration <= close; t += step) {
+            if (t !== requested) candidates.push(t);
+        }
+        candidates.sort(
+            (a, b) => Math.abs(a - requested) - Math.abs(b - requested) || a - b
+        );
+
         const suggestions = [];
-
-        // Tenta horários próximos (±1h, ±2h, ±3h)
-        const timeOffsets = [
-            { h: 1, m: 0 },
-            { h: 2, m: 0 },
-            { h: -1, m: 0 },
-            { h: 0, m: 30 },
-            { h: 0, m: -30 },
-            { h: 3, m: 0 },
-        ];
-
-        for (const offset of timeOffsets) {
-            const newHour = hour + offset.h;
-            const newMinute = minute + offset.m;
-
-            // Validar horário comercial (9h-19h)
-            if (
-                newHour >= 9 &&
-                newHour < 19 &&
-                newMinute >= 0 &&
-                newMinute < 60
-            ) {
-                const timeStr = `${String(newHour).padStart(2, "0")}:${String(
-                    newMinute
-                ).padStart(2, "0")}`;
-
-                if (await this.checkAvailability(date, timeStr, clientId)) {
-                    suggestions.push({
-                        time: timeStr,
-                        date: date,
-                    });
-                }
+        for (const t of candidates) {
+            const timeStr = toTime(t);
+            if (await this.checkAvailability(date, timeStr, clientId, duration)) {
+                suggestions.push({ time: timeStr, date });
             }
-
             if (suggestions.length === 3) break;
         }
+
+        suggestions.sort((a, b) => toMinutes(a.time) - toMinutes(b.time));
 
         console.log(
             `💡 ${suggestions.length} sugestões para ${date} ${requestedTime}`
@@ -293,9 +353,10 @@ export class Database {
      * Salva configuração de um cliente
      */
     async saveClientConfig(clientId, config) {
+        const existing = this.data.clients[clientId];
         this.data.clients[clientId] = {
             ...config,
-            createdAt: config.createdAt || new Date().toISOString(),
+            createdAt: existing?.createdAt || config.createdAt || new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         };
         await this.save();
@@ -326,11 +387,17 @@ export class Database {
     // ==========================================
 
     /**
-     * Inicia um trial de 7 dias
+     * Inicia um trial de 7 dias (se já existir um, não cria outro)
      */
-    async startTrial(clientId, phone) {
+    async startTrial(clientId, phone, days = 7) {
+        const existing = this.data.trials.find((t) => t.clientId === clientId);
+        if (existing) {
+            console.log(`ℹ️  ${clientId} já tem trial (${existing.status})`);
+            return existing;
+        }
+
         const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7);
+        expiresAt.setDate(expiresAt.getDate() + days);
 
         const trial = {
             id: Date.now().toString(),
@@ -354,25 +421,18 @@ export class Database {
      * Verifica se um trial está ativo (ou se já é cliente pagante)
      */
     isTrialActive(clientId) {
-        // Busca trial ativo OU convertido
         const trial = this.data.trials.find(
-            (t) => t.clientId === clientId && (t.status === "active" || t.status === "converted")
+            (t) =>
+                t.clientId === clientId &&
+                (t.status === "active" || t.status === "converted")
         );
 
-        // Se não tem trial registrado, não está ativo
         if (!trial) return false;
-
-        // Se o cliente já pagou/converteu, o bot funciona livremente
         if (trial.status === "converted") return true;
 
-        // Se for "active", checamos a data
-        const now = new Date();
-        const expires = new Date(trial.expiresAt);
-
-        if (now > expires) {
-            // Trial expirado
+        if (new Date() > new Date(trial.expiresAt)) {
             trial.status = "expired";
-            this.save();
+            this.save(); // fica na fila de gravação
             return false;
         }
 
@@ -384,7 +444,9 @@ export class Database {
      */
     async convertTrial(clientId) {
         const trial = this.data.trials.find(
-            (t) => t.clientId === clientId && t.status === "active"
+            (t) =>
+                t.clientId === clientId &&
+                (t.status === "active" || t.status === "expired")
         );
 
         if (trial) {
@@ -402,9 +464,6 @@ export class Database {
     // ESTATÍSTICAS
     // ==========================================
 
-    /**
-     * Retorna estatísticas gerais
-     */
     getStats() {
         const today = new Date().toISOString().split("T")[0];
 
@@ -421,9 +480,6 @@ export class Database {
         };
     }
 
-    /**
-     * Estatísticas de um cliente específico
-     */
     getClientStats(clientId) {
         const appointments = this.getAppointments({ clientId });
 
@@ -439,4 +495,21 @@ export class Database {
             lastAppointment: appointments.slice(-1)[0] || null,
         };
     }
+}
+
+// ==========================================
+// INSTÂNCIA ÚNICA (todo o sistema usa a mesma)
+// ==========================================
+
+let sharedDatabase = null;
+
+/**
+ * Retorna o banco compartilhado. Servidor e controllers DEVEM usar isto,
+ * nunca `new Database()`, para não terem cópias diferentes dos dados.
+ */
+export function getDatabase() {
+    if (!sharedDatabase) {
+        sharedDatabase = new Database();
+    }
+    return sharedDatabase;
 }

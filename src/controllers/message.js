@@ -1,21 +1,21 @@
 import { LLMService } from "../services/llm.js";
-import { Database } from "../services/database.js";
+import { getDatabase } from "../services/database.js";
 import { WhatsAppService } from "../services/whatsapp.js";
 import { PromptBuilder } from "../config/prompt-builder.js";
 import { getClientId } from "../config/client-mapper.js";
 import { ResponseValidator } from "../services/response-validator.js";
 
+const SAFE_FALLBACK = "Desculpe, tive um problema. Pode reformular sua pergunta?";
+
 export class MessageController {
-    constructor() {
-        this.llm = new LLMService();
-        this.db = new Database();
-        this.whatsapp = new WhatsAppService();
+    constructor({ db = getDatabase(), llm = new LLMService(), whatsapp = new WhatsAppService() } = {}) {
+        this.llm = llm;
+        this.db = db;
+        this.whatsapp = whatsapp;
 
-        // Cache de PromptBuilders por cliente (evita recarregar configs)
+        // Cache de PromptBuilders por cliente. Cada cliente tem o SEU builder;
+        // nada é compartilhado entre clientes (evita contaminação e corrida).
         this.promptBuilders = {};
-
-        // Cliente atual sendo processado
-        this.currentClientId = null;
 
         this.initialized = false;
     }
@@ -28,10 +28,8 @@ export class MessageController {
 
         console.log(`🚀 Inicializando MessageController (MULTI-TENANT)`);
 
-        // Inicializar banco de dados
         await this.db.init();
 
-        // Testar LLM
         const llmOk = await this.llm.testConnection();
         if (!llmOk) {
             throw new Error(
@@ -40,120 +38,81 @@ export class MessageController {
         }
 
         this.initialized = true;
-        console.log(
-            "✅ MessageController pronto! Sistema multi-tenant ativo.\n"
-        );
+        console.log("✅ MessageController pronto! Sistema multi-tenant ativo.\n");
     }
 
     /**
-     * Garante que o PromptBuilder do cliente está carregado
-     * Usa cache para não recarregar configs
+     * Garante que o PromptBuilder do cliente está carregado (com cache)
      */
     async ensureClientLoaded(clientId) {
-        // Se já tem no cache E é o mesmo cliente, retorna
-        if (
-            this.promptBuilders[clientId] &&
-            this.currentClientId === clientId
-        ) {
+        if (this.promptBuilders[clientId]) {
             return this.promptBuilders[clientId];
-        }
-
-        // Se mudou de cliente, LIMPAR CACHE ANTERIOR
-        if (this.currentClientId && this.currentClientId !== clientId) {
-            console.log(
-                `🔄 Mudando de cliente: ${this.currentClientId} → ${clientId}`
-            );
-            console.log(`🧹 Limpando cache do cliente anterior...`);
-
-            // Limpar cache do cliente anterior
-            delete this.promptBuilders[this.currentClientId];
         }
 
         console.log(`📦 Carregando configuração do cliente: ${clientId}`);
 
-        // Criar novo PromptBuilder
         const builder = new PromptBuilder();
         const loaded = await builder.loadClient(clientId);
 
         if (!loaded) {
-            console.warn(
-                `⚠️  Cliente ${clientId} não encontrado, usando default`
-            );
+            console.warn(`⚠️  Cliente ${clientId} não encontrado, usando default`);
             await builder.loadClient("default");
         }
 
-        // Salvar no cache
         this.promptBuilders[clientId] = builder;
-        this.currentClientId = clientId;
-
-        console.log(`✅ Configuração carregada: ${clientId}\n`);
-
         return builder;
     }
 
     /**
-     * Processa uma mensagem recebida
+     * Força recarregar a config de um cliente (ex.: depois de editar o JSON)
      */
-    async processMessage(phone, text) {
+    reloadClient(clientId) {
+        delete this.promptBuilders[clientId];
+    }
+
+    /**
+     * Processa uma mensagem recebida
+     * @param {string} phone - telefone de quem escreveu
+     * @param {string} text - mensagem
+     * @param {string} [clientId] - negócio que deve responder (padrão: descoberto pelo telefone)
+     */
+    async processMessage(phone, text, clientId = getClientId(phone)) {
         try {
             console.log(`\n${"=".repeat(70)}`);
-            console.log(`📨 Nova mensagem de ${phone}`);
+            console.log(`📨 Nova mensagem de ${phone} para ${clientId}`);
             console.log(`💬 "${text}"`);
             console.log("=".repeat(70));
 
-            // Garantir que está inicializado
             if (!this.initialized) {
                 await this.init();
             }
 
-            // MULTI-TENANT: Descobrir qual cliente pelo telefone
-            const clientId = getClientId(phone);
-            this.currentClientId = clientId;
-
-            // Carregar config do cliente (usa cache se já carregou)
-            let promptBuilder = await this.ensureClientLoaded(clientId);
-
-            console.log(`🏢 Cliente ativo: ${clientId}`);
+            const promptBuilder = await this.ensureClientLoaded(clientId);
+            const clientConfig = promptBuilder.getConfig();
 
             // VERIFICAÇÃO DE TRIAL
-            const clientConfig = promptBuilder.getConfig();
-            
-            // Se não for o bot de onboarding e tiver trial habilitado
             if (clientId !== "botai-onboarding" && clientConfig.trial?.enabled) {
-                const isTrialActive = this.db.isTrialActive(clientId);
-                
-                if (!isTrialActive) {
+                if (!this.db.isTrialActive(clientId)) {
                     console.log(`⛔ Trial expirado para cliente ${clientId}`);
-                    
-                    // Se o cliente não for pagante (ainda não implementado, assumindo que se trial expirou e não converteu, bloqueia)
-                    // Futuramente verificar status de pagamento aqui
-                    
-                    const trialExpiredMessage = "⚠️ O período de teste deste bot expirou.\n\nPara continuar usando, entre em contato com o suporte para ativar sua assinatura.";
-                    await this.whatsapp.send(phone, trialExpiredMessage);
+                    await this.whatsapp.send(
+                        phone,
+                        "⚠️ O período de teste deste bot expirou.\n\nPara continuar usando, entre em contato com o suporte para ativar sua assinatura."
+                    );
                     return;
                 }
             }
 
-            // Buscar histórico da conversa
-            let conversation = this.db.getConversation(phone);
-            const isFirstMessage = conversation.length === 0;
-
-            // Adicionar mensagem do usuário ao histórico
-            conversation.push({
-                role: "user",
-                content: text,
-            });
+            // Histórico DESTA pessoa com ESTE negócio
+            const conversation = this.db.getConversation(clientId, phone);
+            conversation.push({ role: "user", content: text });
 
             console.log(`📚 Histórico: ${conversation.length} mensagens`);
 
-            // Construir prompt completo do cliente correto
-            const systemPrompt = promptBuilder.buildAgentPrompt();
             const messages = [
-                { role: "system", content: systemPrompt },
+                { role: "system", content: promptBuilder.buildAgentPrompt() },
                 ...conversation,
             ];
 
-            // Enviar para IA
             console.log("🤖 Enviando para IA...");
             const response = await this.llm.chat(messages);
 
@@ -163,56 +122,42 @@ export class MessageController {
                 return;
             }
 
-            let aiResponse = response.content;
-
             // VALIDAR E LIMPAR resposta
-            promptBuilder = await this.ensureClientLoaded(clientId);
-            const validator = new ResponseValidator(promptBuilder.getConfig());
+            const validator = new ResponseValidator(clientConfig);
+            let aiResponse = validator.validate(response.content);
 
-            // Limpar contaminação
-            aiResponse = validator.validate(aiResponse);
-
-            // Se ainda inválida, rejeitar
             if (!validator.isValid(aiResponse)) {
                 console.error("❌ Resposta contaminada detectada!");
                 console.log("Original:", response.content);
                 console.log("Após limpeza:", aiResponse);
-
-                // Usar resposta genérica segura
-                aiResponse =
-                    "Desculpe, tive um problema. Pode reformular sua pergunta?";
+                aiResponse = SAFE_FALLBACK;
             }
             console.log(`✅ IA respondeu (${response.tokens} tokens)`);
 
-            // Adicionar resposta da IA ao histórico
-            conversation.push({
-                role: "assistant",
-                content: aiResponse,
-            });
+            conversation.push({ role: "assistant", content: aiResponse });
 
-            // Salvar conversa atualizada
-            await this.db.saveConversation(phone, conversation);
-
-            // Verificar se é hora de extrair dados
-            const shouldExtract = this.shouldExtractData(conversation);
-
-            if (shouldExtract) {
+            // Tentar agendar. Se o sistema tiver algo a dizer (confirmação real
+            // ou horário ocupado), essa mensagem SUBSTITUI a da IA, para o bot
+            // nunca dizer "confirmado" quando o horário não foi reservado.
+            if (this.shouldExtractData(conversation)) {
                 console.log("🔍 Tentando extrair dados do agendamento...");
-                await this.tryExtractAndBook(
-                    phone,
+                const result = await this.tryExtractAndBook(
+                    clientId,
                     conversation,
                     promptBuilder
                 );
+                if (result?.message) {
+                    aiResponse = result.message;
+                    conversation[conversation.length - 1].content = aiResponse;
+                }
             }
 
-            // Enviar resposta para o usuário
+            await this.db.saveConversation(clientId, phone, conversation);
             await this.whatsapp.send(phone, aiResponse);
 
             console.log("✅ Mensagem processada com sucesso!\n");
         } catch (error) {
             console.error("❌ Erro ao processar mensagem:", error);
-
-            // Enviar mensagem de erro amigável
             await this.whatsapp.send(
                 phone,
                 "Desculpe, tive um problema técnico. Pode tentar novamente em alguns segundos?"
@@ -224,166 +169,152 @@ export class MessageController {
      * Decide se deve tentar extrair dados
      */
     shouldExtractData(conversation) {
-        // Extrair a cada 2 mensagens após a 3ª
         if (conversation.length < 3) return false;
-        if (conversation.length % 2 !== 0) return false;
-
-        return true;
+        return conversation.length % 2 === 0;
     }
 
     /**
-     * Tenta extrair dados e fazer agendamento
+     * Tenta extrair dados e fazer agendamento.
+     * @returns {null | {status: "booked"|"unavailable"|"duplicate", message?: string}}
      */
-    async tryExtractAndBook(phone, conversation, promptBuilder) {
+    async tryExtractAndBook(clientId, conversation, promptBuilder) {
         try {
-            const clientId = getClientId(phone);
-
-            // Construir prompt de extração
-            const extractionPrompt = promptBuilder.buildExtractionPrompt();
             const messages = [
-                { role: "system", content: extractionPrompt },
-                ...conversation.slice(-6), // Últimas 6 mensagens
+                { role: "system", content: promptBuilder.buildExtractionPrompt() },
+                ...conversation.slice(-6),
             ];
 
-            // Extrair dados
             const extracted = await this.llm.extract(messages);
 
             if (!extracted) {
                 console.log("⚠️  Não conseguiu extrair dados estruturados");
-                return;
+                return null;
             }
 
-            console.log(
-                "📋 Dados extraídos:",
-                JSON.stringify(extracted, null, 2)
-            );
+            console.log("📋 Dados extraídos:", JSON.stringify(extracted, null, 2));
 
-            // Verificar se está completo
             if (extracted.status !== "completo") {
-                console.log(
-                    "⏳ Dados ainda incompletos, aguardando mais informações"
-                );
-                return;
+                console.log("⏳ Dados ainda incompletos, aguardando mais informações");
+                return null;
             }
 
-            // Validar dados obrigatórios
-            if (
-                !extracted.nome ||
-                !extracted.telefone ||
-                !extracted.data ||
-                !extracted.hora
-            ) {
+            if (!extracted.nome || !extracted.telefone || !extracted.data || !extracted.hora) {
                 console.log("⚠️  Faltam dados obrigatórios");
-                return;
+                return null;
             }
 
-            if (!extracted.servicos || extracted.servicos.length === 0) {
-                console.log("⚠️  Nenhum serviço identificado");
-                return;
+            const config = promptBuilder.getConfig();
+
+            // Só aceita serviços que EXISTEM na config (anti-alucinação)
+            const serviceDetails = this.getServiceDetails(extracted.servicos || [], config);
+            if (serviceDetails.length === 0) {
+                console.log("⚠️  Nenhum serviço válido identificado");
+                return null;
             }
 
-            // Verificar disponibilidade
-            const available = this.db.checkAvailability(
+            const totalDuration = serviceDetails.reduce(
+                (sum, s) => sum + (s.duration || 0),
+                0
+            ) || 60;
+
+            // Já agendado nesta conversa? Não duplica.
+            const duplicate = this.db
+                .getAppointments({ clientId, date: extracted.data, phone: extracted.telefone })
+                .find((a) => a.hora === extracted.hora && a.status === "confirmado");
+            if (duplicate) {
+                console.log(`ℹ️  Agendamento já existe (${duplicate.id}), ignorando`);
+                return { status: "duplicate" };
+            }
+
+            const available = await this.db.checkAvailability(
                 extracted.data,
                 extracted.hora,
-                clientId
+                clientId,
+                totalDuration
             );
 
             if (!available) {
                 console.log("❌ Horário indisponível!");
 
-                // Buscar alternativas
-                const suggestions = this.db.getSuggestedTimes(
+                const suggestions = await this.db.getSuggestedTimes(
                     extracted.data,
                     extracted.hora,
-                    clientId
+                    clientId,
+                    {
+                        duration: totalDuration,
+                        hours: config.schedule?.hours,
+                        interval: config.schedule?.interval,
+                    }
                 );
 
-                if (suggestions.length > 0) {
-                    const suggestionsText = suggestions
-                        .map(
-                            (s, i) =>
-                                `${i + 1}. ${this.formatDate(s.date)} às ${
-                                    s.time
-                                }`
-                        )
-                        .join("\n");
-
-                    await this.whatsapp.send(
-                        phone,
-                        `Esse horário já está ocupado. 😊\n\nMas tenho essas opções disponíveis:\n${suggestionsText}\n\nQual prefere?`
-                    );
+                if (suggestions.length === 0) {
+                    return {
+                        status: "unavailable",
+                        message: "Esse horário já está ocupado e não tenho outros livres nesse dia. 😊 Prefere outro dia?",
+                    };
                 }
 
-                return;
+                const suggestionsText = suggestions
+                    .map((s, i) => `${i + 1}. ${this.formatDate(s.date)} às ${s.time}`)
+                    .join("\n");
+
+                return {
+                    status: "unavailable",
+                    message: `Esse horário já está ocupado. 😊\n\nMas tenho essas opções disponíveis:\n${suggestionsText}\n\nQual prefere?`,
+                };
             }
 
-            // Pegar config do cliente
-            const config = promptBuilder.getConfig();
-
-            // Salvar agendamento
-            const appointment = {
-                clientId: clientId,
+            const appointmentId = await this.db.saveAppointment({
+                clientId,
                 telefone: extracted.telefone,
                 nome: extracted.nome,
-                servicos: extracted.servicos,
+                servicos: serviceDetails.map((s) => s.id),
                 data: extracted.data,
                 hora: extracted.hora,
+                duracao: totalDuration,
                 profissional: extracted.profissional || null,
-            };
-
-            const appointmentId = await this.db.saveAppointment(appointment);
+            });
 
             console.log(`✅ Agendamento criado: ${appointmentId}`);
 
-            // Calcular valores
-            const serviceDetails = this.getServiceDetails(
-                extracted.servicos,
-                config
-            );
-            const total = serviceDetails.reduce((sum, s) => sum + s.price, 0);
-            const totalDuration = serviceDetails.reduce(
-                (sum, s) => sum + s.duration,
-                0
-            );
+            const total = serviceDetails.reduce((sum, s) => sum + (s.price || 0), 0);
 
-            // Enviar confirmação
-            const confirmationMessage = this.buildConfirmation(
-                {
-                    nome: extracted.nome,
-                    telefone: extracted.telefone,
-                    servicos: serviceDetails,
-                    data: extracted.data,
-                    hora: extracted.hora,
-                    total,
-                    totalDuration,
-                    profissional: extracted.profissional,
-                },
-                config
-            );
-
-            await this.whatsapp.send(phone, confirmationMessage);
-
-            console.log("🎉 Agendamento confirmado e notificado!");
+            return {
+                status: "booked",
+                message: this.buildConfirmation(
+                    {
+                        nome: extracted.nome,
+                        telefone: extracted.telefone,
+                        servicos: serviceDetails,
+                        data: extracted.data,
+                        hora: extracted.hora,
+                        total,
+                        totalDuration,
+                        profissional: extracted.profissional,
+                    },
+                    config
+                ),
+            };
         } catch (error) {
             console.error("❌ Erro ao extrair/agendar:", error);
+            return null;
         }
     }
 
     /**
-     * Busca detalhes dos serviços
+     * Busca detalhes dos serviços (por id ou nome, sem diferenciar maiúsculas)
      */
     getServiceDetails(serviceIds, config) {
+        const norm = (s) => String(s).trim().toLowerCase();
         return serviceIds
             .map((id) => {
                 const service = config.services.find(
-                    (s) => s.id === id || s.name === id
+                    (s) => norm(s.id) === norm(id) || norm(s.name) === norm(id)
                 );
                 if (!service) {
                     console.warn(`⚠️  Serviço não encontrado: ${id}`);
-                    return null;
                 }
-                return service;
+                return service || null;
             })
             .filter(Boolean);
     }
@@ -393,21 +324,14 @@ export class MessageController {
      */
     buildConfirmation(data, config) {
         const servicesText = data.servicos
-            .map(
-                (s) =>
-                    `   • ${s.name} - R$ ${s.price.toFixed(2)} (${
-                        s.duration
-                    }min)`
-            )
+            .map((s) => `   • ${s.name} - R$ ${Number(s.price || 0).toFixed(2)} (${s.duration}min)`)
             .join("\n");
-
-        const dateFormatted = this.formatDate(data.data);
 
         let message = `✅ AGENDAMENTO CONFIRMADO!\n\n`;
         message += `👤 Nome: ${data.nome}\n`;
         message += `📱 Contato: ${data.telefone}\n`;
-        message += `💇 Serviços:\n${servicesText}\n`;
-        message += `📅 Data: ${dateFormatted}\n`;
+        message += `📋 Serviços:\n${servicesText}\n`;
+        message += `📅 Data: ${this.formatDate(data.data)}\n`;
         message += `⏰ Horário: ${data.hora}\n`;
         message += `⏱️  Duração total: ${data.totalDuration} minutos\n`;
         message += `💰 Total: R$ ${data.total.toFixed(2)}\n\n`;
@@ -417,7 +341,9 @@ export class MessageController {
         }
 
         message += `📍 ${config.business.address}\n\n`;
-        message += `Você receberá um lembrete 24h antes!\n`;
+        if (config.features?.reminder24h) {
+            message += `Você receberá um lembrete 24h antes!\n`;
+        }
         message += `Qualquer dúvida, estou aqui! 😊`;
 
         return message;
@@ -428,48 +354,22 @@ export class MessageController {
      */
     formatDate(dateStr) {
         const date = new Date(dateStr + "T00:00:00");
-        const days = [
-            "Domingo",
-            "Segunda",
-            "Terça",
-            "Quarta",
-            "Quinta",
-            "Sexta",
-            "Sábado",
-        ];
+        const days = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
         const months = [
-            "janeiro",
-            "fevereiro",
-            "março",
-            "abril",
-            "maio",
-            "junho",
-            "julho",
-            "agosto",
-            "setembro",
-            "outubro",
-            "novembro",
-            "dezembro",
+            "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+            "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
         ];
-
-        const dayName = days[date.getDay()];
-        const day = date.getDate();
-        const month = months[date.getMonth()];
-
-        return `${dayName}, ${day} de ${month}`;
+        return `${days[date.getDay()]}, ${date.getDate()} de ${months[date.getMonth()]}`;
     }
 
     /**
      * Reseta uma conversa
      */
-    async resetConversation(phone) {
-        await this.db.clearConversation(phone);
-        console.log(`🔄 Conversa de ${phone} resetada`);
+    async resetConversation(phone, clientId = getClientId(phone)) {
+        await this.db.clearConversation(clientId, phone);
+        console.log(`🔄 Conversa de ${phone} com ${clientId} resetada`);
     }
 
-    /**
-     * Retorna estatísticas
-     */
     getStats() {
         return this.db.getStats();
     }

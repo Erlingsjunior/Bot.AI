@@ -1,14 +1,17 @@
 {
-    "name": "agendabot-pro",
+    "name": "botai",
     "version": "1.0.0",
+    "private": true,
+    "license": "UNLICENSED",
     "type": "module",
-    "description": "Sistema profissional de agendamento com IA",
+    "description": "BotAí — plataforma que cria assistentes virtuais personalizados por conversa",
     "main": "src/server.js",
     "scripts": {
         "dev": "node --watch src/server.js",
         "start": "node src/server.js",
         "test:chat": "node test-chat.js",
-        "test:multi": "node test-multi-client.js"
+        "test:multi": "node test-multi-client.js",
+        "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\""
     },
     "dependencies": {
         "@fastify/cors": "^9.0.1",

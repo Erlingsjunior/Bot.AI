@@ -3,7 +3,7 @@ import cors from "@fastify/cors";
 import "dotenv/config";
 import { MessageController } from "./controllers/message.js";
 import { OnboardingController } from "./controllers/onboarding.js";
-import { Database } from "./services/database.js";
+import { getDatabase } from "./services/database.js";
 import { LLMService } from "./services/llm.js";
 import { WhatsAppService } from "./services/whatsapp.js";
 import { getClientId, loadClients } from "./config/client-mapper.js";
@@ -43,12 +43,12 @@ fastify.addHook("onReady", async () => {
     await loadClients();
 
     // Inicializar banco de dados
-    db = new Database();
+    db = getDatabase();
     await db.init();
 
     // Inicializar controllers
-    const clientId = process.env.CLIENT_ID || "default";
-    messageController = new MessageController(clientId);
+
+    messageController = new MessageController();
     onboardingController = new OnboardingController();
 
     try {
@@ -121,7 +121,7 @@ fastify.post("/api/message", async (request, reply) => {
 fastify.get("/api/conversation/:phone", async (request, reply) => {
     const { phone } = request.params;
 
-    const conversation = db.getConversation(phone);
+    const conversation = db.getConversation(getClientId(phone), phone);
 
     return {
         phone,
