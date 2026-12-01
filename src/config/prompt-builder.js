@@ -87,6 +87,7 @@ export class PromptBuilder {
 - Personalidade: ${asData(c.ai.personality)}
 - Saudação (primeira mensagem): "${asData(c.ai.greeting)}"
 - Para se referir ao que o negócio oferece, use "${terminology.service}"; para marcar, use "${terminology.action}".
+${c.ai.focus ? `- O dono quer resolver: "${asData(c.ai.focus)}". Priorize isso (ex.: responda rápido e conduza ao agendamento/compra).\n` : ""}${c.ai.restrictions ? `- O dono pediu que você NUNCA: ${asData(c.ai.restrictions)}\n` : ""}
 
 ## INFORMAÇÕES
 - Nome: ${asData(c.business.name)}

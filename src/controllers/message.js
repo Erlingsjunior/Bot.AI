@@ -6,6 +6,7 @@ import { getClientId } from "../config/client-mapper.js";
 import { ResponseValidator } from "../services/response-validator.js";
 import { AbuseGuard } from "../services/abuse-guard.js";
 import { LIMITS } from "../config/plans.js";
+import { HandoffService, isHumanRequest, HUMAN_MARKER } from "../services/handoff.js";
 
 const SAFE_FALLBACK =
     "Desculpe, não tenho essa informação no momento. Posso ajudar com nossos serviços ou com um agendamento?";
@@ -16,6 +17,7 @@ export class MessageController {
         this.db = db;
         this.whatsapp = whatsapp;
         this.guard = new AbuseGuard(db);
+        this.handoff = new HandoffService({ db, whatsapp, llm });
 
         // Cache de PromptBuilders por cliente. Cada cliente tem o SEU builder;
         // nada é compartilhado entre clientes (evita contaminação e corrida).
@@ -106,6 +108,16 @@ export class MessageController {
                 }
             }
 
+            // ATENDIMENTO HUMANO: se uma pessoa da equipe assumiu, o bot fica em silêncio
+            if (this.handoff.isPaused(clientId, phone)) {
+                console.log("🤫 Humano atendendo esta pessoa; bot em silêncio");
+                return;
+            }
+            if (isHumanRequest(text)) {
+                await this.handToHuman(clientId, phone, text, clientConfig);
+                return;
+            }
+
             // ANTI-ABUSO: filtro, strikes e cotas ANTES da IA (custo zero)
             const gate = await this.guard.precheck(clientId, phone, text, clientConfig);
             if (!gate.allowed) {
@@ -125,6 +137,11 @@ export class MessageController {
 
             if (reply.error) {
                 await this.whatsapp.send(phone, reply.text);
+                return;
+            }
+
+            if (reply.human) {
+                await this.handToHuman(clientId, phone, text, clientConfig, conversation);
                 return;
             }
 
@@ -172,6 +189,39 @@ export class MessageController {
     }
 
     /**
+     * Passa a conversa para uma pessoa da equipe: card com resumo + dados,
+     * aviso ao responsável e resposta educada ao cliente.
+     */
+    async handToHuman(clientId, phone, text, config, conversation = null) {
+        const history = conversation || [...this.db.getConversation(clientId, phone), { role: "user", content: text }];
+        const lastBot = [...history].reverse().find((m) => m.role === "assistant");
+        const appointments = this.db
+            .getAppointments({ clientId })
+            .filter((a) => String(a.telefone).replace(/\D/g, "").endsWith(String(phone).replace(/\D/g, "").slice(-8)));
+        const name = appointments.slice(-1)[0]?.nome;
+
+        await this.handoff.createCard({
+            kind: "atendimento",
+            clientId,
+            businessName: config.business.name,
+            notifyPhone: config.handoff?.phone || config.owner?.phone || null,
+            contact: { phone, name },
+            stage: lastBot ? `última resposta do bot: "${String(lastBot.content).slice(0, 120)}"` : "início da conversa",
+            reason: `pediu atendimento humano: "${String(text).slice(0, 120)}"`,
+            data: {
+                agendamentos: appointments.map((a) => `${a.data} ${a.hora} · ${(a.servicos || []).join(", ")} · ${a.status}`),
+            },
+            history,
+            pause: true,
+        });
+
+        await this.whatsapp.send(
+            phone,
+            `Claro! 😊 Já chamei alguém da equipe de ${config.business.name}. Em instantes uma pessoa continua seu atendimento por aqui.`
+        );
+    }
+
+    /**
      * Gera a resposta da IA e valida contra a config do negócio.
      * Se a resposta for bloqueada, a IA tenta UMA vez de novo sabendo o erro;
      * se falhar de novo, vai a resposta segura. Nunca sai resposta inválida.
@@ -196,6 +246,10 @@ export class MessageController {
             if (response.error) {
                 console.error("❌ Erro na IA:", response.errorMessage);
                 return { text: response.content, error: true, usage };
+            }
+
+            if (String(response.content).includes(HUMAN_MARKER)) {
+                return { human: true, usage };
             }
 
             const result = validator.check(response.content);

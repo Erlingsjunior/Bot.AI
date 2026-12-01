@@ -20,21 +20,26 @@ export class LLMService {
 
             const startTime = Date.now();
 
+            // "none" desliga o raciocínio interno do modelo: ~7x mais rápido
+            // no atendimento (medido com scripts/benchmark-llm.js). O Dave pode
+            // pedir outro nível via options.reasoningEffort.
+            const reasoning = options.reasoningEffort ?? process.env.LLM_REASONING_EFFORT;
+            const thinking = reasoning && reasoning !== "none";
+
             const completion = await client.chat.completions.create({
                 model: this.model,
                 messages,
-                temperature: options.temperature || 0.3,
-                max_tokens: options.maxTokens || 600,
+                temperature: options.temperature ?? 0.3,
+                // com raciocínio ligado, o "pensamento" consome tokens antes da resposta
+                max_tokens: (options.maxTokens || 600) + (thinking ? 2000 : 0),
                 top_p: 0.9,
                 stream: false,
-                // "none" desliga o raciocínio interno do modelo: ~7x mais rápido
-                // no atendimento (medido com scripts/benchmark-llm.js)
-                ...(process.env.LLM_REASONING_EFFORT
-                    ? { reasoning_effort: process.env.LLM_REASONING_EFFORT }
-                    : {}),
+                ...(reasoning ? { reasoning_effort: reasoning } : {}),
             });
 
-            const response = completion.choices[0].message.content || "";
+            const response = (completion.choices[0].message.content || "")
+                .replace(/<think>[\s\S]*?<\/think>/gi, "")
+                .trim();
             const usage = completion.usage || {};
             const tokens = usage.total_tokens || 0;
             const timeMs = Date.now() - startTime;
@@ -64,13 +69,14 @@ export class LLMService {
     /**
      * Extrai dados estruturados da conversa
      */
-    async extract(messages) {
+    async extract(messages, options = {}) {
         try {
             console.log("🔍 Extraindo dados estruturados...");
 
             const response = await this.chat(messages, {
                 temperature: 0.1,
-                maxTokens: 500,
+                maxTokens: options.maxTokens || 1500,
+                reasoningEffort: options.reasoningEffort,
             });
 
             if (response.error) {

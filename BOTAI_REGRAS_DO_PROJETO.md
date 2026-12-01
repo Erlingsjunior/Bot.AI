@@ -22,10 +22,12 @@ O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa
    - **Test-drive do dono:** o dono conversa com o bot como se fosse cliente. Se ele aprovar, segue para o pagamento; se não, diz o que mudar e o Dave ajusta.
 4. **Conexão do número.** O WhatsApp exige que o dono autorize o número (ver seção 8). O site mostra o código de pareamento e a pessoa digita no celular dela. É o único passo manual, e não dá para eliminar.
 5. **Teste grátis de 7 dias.** O bot já atende os clientes dela: conversa, tira dúvidas (FAQ), fala dos produtos, informa preços, agenda e marca compromissos.
-   - Na aprovação, o dono cadastra o cartão **na página do gateway de pagamento** (nunca no nosso sistema).
-   - Primeira cobrança só depois dos 7 dias: o valor do plano **proporcional ao restante do primeiro mês** (o mês menos os 7 dias grátis). Depois, mensalidade cheia.
-   - **Cancelamento a qualquer momento, sem multa nem restrição**, pelo site ou pelo WhatsApp.
-6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 120** (plano Essencial). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Sem pagamento, o bot pausa; pagou, volta na hora.
+   - **Pagamento só por PIX.** Ao fim dos 7 dias, o dono entra no site e paga o PIX.
+   - **Fase de testes (atual, sem CNPJ e sem gateway):** `PAYMENT_MODE=simulado` — o botão "Pagar" confirma na hora e **nada é cobrado** (só para testar o fluxo). Alternativa `pix-manual`: O site mostra a chave PIX do Erling e o valor; o Erling confirma o recebimento num painel e o bot é liberado. Depois, com CNPJ ou gateway que aceite CPF, a confirmação passa a ser automática (webhook) sem mudar o resto.
+   - Primeiro pagamento: valor do plano **proporcional ao restante do primeiro mês** (o mês menos os 7 dias grátis; ex.: R$ 120 × 23/30 ≈ R$ 92). Depois, mensalidade cheia, também por PIX.
+   - **Não pagou, o bot desliga** (pausa; volta na hora em que o PIX cair). Avisos ao dono antes do vencimento.
+   - **Cancelar é simplesmente não pagar.** Sem multa, sem fidelidade, sem restrição.
+6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 120** (plano Essencial). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Pagamento por PIX no site; sem pagamento, o bot pausa; pagou, volta na hora.
 
 Cada bot é **individual**: configuração, dados, conversas e agenda isolados. Mas **todos rodam no nosso servidor**. O cliente usa o serviço e nunca recebe código.
 
@@ -49,7 +51,7 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
    - Toda a lógica, os prompts e as configs ficam **só no servidor**. O site (navegador) é só uma tela: não leva prompt, regra de negócio nem chave.
    - Sem source maps em produção, sem chaves no front, `LICENSE` proprietária, `package.json` com `"private": true`.
    - Nenhum cliente recebe código ou cópia do bot.
-9. **Cartão de crédito nunca passa pelo BotAí.** O número é digitado na página do gateway (Mercado Pago/Asaas/Stripe); guardamos só o código da assinatura. Nunca pedir cartão pelo chat.
+9. **Pagamento só por PIX** (manual na fase de testes; por gateway depois). Sem cartão de crédito. O BotAí nunca pede nem guarda dados bancários ou de cartão; guarda só o ID da cobrança e o status (pago/pendente).
 10. **Dados pessoais protegidos (LGPD).** Conversas, telefones, nomes e configs de clientes reais **nunca** vão para o Git nem para logs públicos. Configs reais geradas pelo onboarding ficam fora do repositório.
 11. **Testes obrigatórios.** Toda correção ou funcionalidade vem com teste. `npm test` precisa passar antes de qualquer commit. Bug de contaminação ou alucinação vira teste para nunca voltar.
 12. **Trabalhar por etapas.** Ao fim de cada etapa, parar e explicar ao Erling o que foi feito, passo a passo, antes de seguir.
@@ -196,6 +198,32 @@ Se falhar: a IA tenta de novo com o erro apontado. Se falhar de novo, vai uma re
 
 ## 7. Dave, o meta-bot de onboarding
 
+### Arquitetura (Etapa 3B)
+- **O código decide o que perguntar; a IA entende as respostas e escreve as mensagens.** Ficha + planejador em `src/services/onboarding/sheet.js`; motor em `dave.js`; prompts em `src/config/prompt-onboarding.js`.
+- Uma resposta pode preencher vários campos. Perguntas extras vêm do **perfil do ramo**.
+- **Trava anti-looping:** a mesma pergunta 3 vezes → pula (se opcional) ou reformula com exemplo (se obrigatória).
+- **Resumo montado pelo código** (zero invenção) → dono confirma → bot gerado → **teste interno automático** (`bot-qa.js`) → **test-drive** do dono → "aprovado" → ativo + trial.
+- Simulação com donos fictícios interpretados pela IA: `node scripts/simular-onboarding.js`.
+
+### Até onde o automático vai (e quando "pescar" o cliente para o Premium)
+O Dave **nunca recua**. Se o negócio passa dos limites abaixo, ele explica o **plano Premium** (especialista dedicado, dados complexos, catálogo/FAQ sem limite, integrações, acompanhamento exclusivo), gera um **card de lead** para a equipe e **continua montando a versão automática** para o cliente já testar.
+| Sinal | Limite do automático |
+|---|---|
+| Itens no catálogo | até 300 (planilha até 500 linhas) |
+| Perguntas frequentes | até 40 |
+| Profissionais | até 20 |
+| Mensagens por dia | até 500 |
+| Pedidos de integração (ERP, CRM, API, sistema próprio), filiais/unidades, franquia, vários números, e-commerce | qualquer menção |
+Limites em `src/config/plans.js` (`AUTOMATION_LIMITS`). O plano (Essencial/Profissional/Avançado/Premium) é indicado pela tabela de complexidade (`recommendPlan`).
+
+### Atendimento humano (cards)
+- Se alguém pedir para falar com uma pessoa (nos bots dos clientes ou com o Dave), o sistema cria um **card estruturado**: quem é, telefone, em que ponto parou, dados coletados, resumo da conversa e últimas mensagens. O card é enviado por WhatsApp para quem vai continuar: o **dono do negócio** (nos bots) ou a **equipe do BotAí** (no Dave, `ADMIN_PHONE`).
+- A pessoa recebe uma resposta **educada e imediata**. No bot do cliente, o bot fica **em silêncio por 2 horas** com ela, para o humano assumir sem o bot atravessar.
+- Detecção em duas camadas: palavras (grátis, antes da IA) + marcador `[ATENDIMENTO_HUMANO]` da IA para pedidos indiretos/irritação.
+- O Dave pergunta para qual WhatsApp mandar esses avisos.
+
+### Comportamento
+
 - Conversa **informal**, uma pergunta por vez, mensagens curtas.
 - Pede respostas fiéis ("o bot vai trabalhar exatamente com o que você me contar").
 - Coleta: o que o site já trouxe (empresa, dificuldades, WhatsApp) + nome e e-mail do dono, nome do bot, ramo, serviços/produtos com **preço e duração**, equipe, horários e dias, endereço, pagamentos e sinal, regras de atraso e cancelamento, tom de voz, FAQ.
@@ -238,7 +266,7 @@ Core sem nenhum termo de ramo (com teste) · data de hoje e dias fechados no pro
 
 ### 🔄 Etapa 3, Dave inteligente (em andamento)
 **3A concluída:** perfis de ramo em `src/config/branch-profiles/*.json` (beleza, alimentação, saúde, comércio, genérico) com perguntas extras e modelos de planilha · leitor/revisor de planilha (`catalog.js`) com relatório linha a linha · modelos em `modelos/*.csv` (`node scripts/gerar-modelos.js`) · produtos no atendimento com preços protegidos pelo validador · catálogo grande: só itens relevantes no prompt · 65 testes · benchmark 16/16.
-**3B a fazer:** ficha inteligente do Dave (pensamento ligado), perguntas por perfil, resumo para confirmar, geração do JSON, teste interno automático, test-drive do dono.
+**3B concluída:** ficha + planejador, extração e fala separadas, trava anti-looping, planilha pelo site, resumo pelo código, teste interno automático, test-drive, ativação com trial, cards de atendimento humano, lead Premium, plano indicado por complexidade/volume, pagamento simulado, rotas do site (`/api/onboarding/*`, `/api/modelos/*`). 90 testes.
 
 ### Próximas etapas
 3. **Dave completo:** horários e durações reais, resumo para confirmação, validação do JSON, não gerar duas vezes, usar as "dificuldades".

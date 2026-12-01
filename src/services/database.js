@@ -44,6 +44,7 @@ export class Database {
             trials: [], // Trials
             abuse: {}, // { "clientId:telefone": { strikes, blockedUntil, day, dayCount } }
             usage: {}, // { clientId: { "YYYY-MM": { messages, promptTokens, completionTokens, blocked } } }
+            onboardings: {}, // sessões do Dave: { id: { sheet, stage, history, ... } }
         };
     }
 

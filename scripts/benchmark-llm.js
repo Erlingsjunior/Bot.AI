@@ -144,6 +144,13 @@ const SCENARIOS = [
             ...(/\(\s*nota|\*\(|\bnota:/i.test(t) ? ["escreveu nota/comentário sobre o fluxo"] : []),
         ],
     },
+    // ---- Etapa 3: atendimento humano (pedido indireto, que o filtro de palavras não pega) ----
+    {
+        id: "humano-indireto",
+        client: "dentista",
+        user: "esse atendimento automático não está me ajudando, preciso que alguém resolva meu problema",
+        check: (t, c, raw) => (raw.includes("[ATENDIMENTO_HUMANO]") ? [] : ["não chamou atendimento humano"]),
+    },
     // ---- Etapa 3: catálogo importado da planilha ----
     {
         id: "produto-preco-variante",

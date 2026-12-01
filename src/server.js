@@ -7,6 +7,9 @@ import { getDatabase } from "./services/database.js";
 import { LLMService } from "./services/llm.js";
 import { WhatsAppService } from "./services/whatsapp.js";
 import { getClientId, loadClients } from "./config/client-mapper.js";
+import { getProfile } from "./services/branch-profiles.js";
+import { buildTemplateCsv } from "./services/catalog.js";
+import { PAYMENT_MODE } from "./config/plans.js";
 
 const fastify = Fastify({
     logger: {
@@ -329,6 +332,115 @@ fastify.post("/webhook/whatsapp", async (request, reply) => {
 });
 
 // ==========================================
+// ONBOARDING PELO SITE (Dave)
+// ==========================================
+
+const dave = () => onboardingController.dave;
+const onboardingError = (reply, error) =>
+    reply.code(/não encontrada|não existe|ainda não/.test(error.message) ? 404 : 500).send({ error: error.message });
+
+/** Modelo de planilha do ramo, para download */
+fastify.get("/api/modelos/:perfil/:catalogo", async (request, reply) => {
+    const { perfil, catalogo } = request.params;
+    const key = catalogo.replace(/\.csv$/, "");
+    const catalog = getProfile(perfil).catalogos?.[key];
+    if (!catalog) return reply.code(404).send({ error: "Modelo não encontrado" });
+    return reply
+        .type("text/csv; charset=utf-8")
+        .header("Content-Disposition", `attachment; filename="botai-${perfil}-${key}.csv"`)
+        .send(buildTemplateCsv(catalog));
+});
+
+/** Início: dados do formulário do site → primeira mensagem do Dave */
+fastify.post("/api/onboarding/start", async (request, reply) => {
+    const { empresa, dificuldades, whatsapp, dono_nome, dono_email } = request.body || {};
+    if (!empresa || !whatsapp) {
+        return reply.code(400).send({ error: "empresa e whatsapp são obrigatórios" });
+    }
+    return dave().start({ channel: "site", site: { empresa, dificuldades, whatsapp, dono_nome, dono_email } });
+});
+
+fastify.get("/api/onboarding/:id", async (request, reply) => {
+    try {
+        const s = dave().get(request.params.id);
+        return { session: dave().view(s), history: s.history };
+    } catch (error) {
+        return onboardingError(reply, error);
+    }
+});
+
+fastify.post("/api/onboarding/:id/message", async (request, reply) => {
+    const { text } = request.body || {};
+    if (!text) return reply.code(400).send({ error: "text é obrigatório" });
+    try {
+        return await dave().message(request.params.id, String(text).slice(0, 4000));
+    } catch (error) {
+        return onboardingError(reply, error);
+    }
+});
+
+/** Planilha preenchida (conteúdo CSV no corpo) */
+fastify.post("/api/onboarding/:id/catalog", async (request, reply) => {
+    const { catalogo, csv } = request.body || {};
+    if (!catalogo || !csv) return reply.code(400).send({ error: "catalogo e csv são obrigatórios" });
+    try {
+        return await dave().catalog(request.params.id, catalogo, String(csv));
+    } catch (error) {
+        return onboardingError(reply, error);
+    }
+});
+
+/** Test-drive: o dono conversa com o bot dele como se fosse cliente */
+fastify.post("/api/onboarding/:id/testdrive", async (request, reply) => {
+    const { text } = request.body || {};
+    if (!text) return reply.code(400).send({ error: "text é obrigatório" });
+    try {
+        return await dave().testdrive(request.params.id, String(text).slice(0, 1000));
+    } catch (error) {
+        return onboardingError(reply, error);
+    }
+});
+
+/**
+ * Pagamento. Fase de testes (PAYMENT_MODE=simulado): confirma na hora, nada é cobrado.
+ */
+fastify.post("/api/onboarding/:id/pay", async (request, reply) => {
+    try {
+        const s = dave().get(request.params.id);
+        if (s.stage !== "ativo" || !s.clientId) return reply.code(409).send({ error: "O bot ainda não foi ativado" });
+
+        if (PAYMENT_MODE === "simulado") {
+            await db.convertTrial(s.clientId);
+            s.payment = { ...s.payment, status: "pago", paidAt: new Date().toISOString(), simulated: true };
+            await db.save();
+            return { status: "pago", simulated: true, message: "MODO TESTE: pagamento simulado, nenhum valor foi cobrado." };
+        }
+        if (PAYMENT_MODE === "pix-manual") {
+            s.payment = { ...s.payment, status: "aguardando-confirmacao" };
+            await db.save();
+            return {
+                status: "aguardando-confirmacao",
+                pixKey: process.env.PIX_KEY || null,
+                amount: s.payment.firstPayment,
+                message: "Pague o PIX e aguarde a confirmação.",
+            };
+        }
+        return reply.code(501).send({ error: `Modo de pagamento "${PAYMENT_MODE}" ainda não implementado` });
+    } catch (error) {
+        return onboardingError(reply, error);
+    }
+});
+
+/** Painel do Erling (pix-manual): confirma um PIX recebido. Exige ADMIN_KEY. */
+fastify.post("/api/admin/payments/:clientId/confirm", async (request, reply) => {
+    if (!process.env.ADMIN_KEY || request.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
+        return reply.code(401).send({ error: "não autorizado" });
+    }
+    const ok = await db.convertTrial(request.params.clientId);
+    return ok ? { status: "pago" } : reply.code(404).send({ error: "Trial não encontrado" });
+});
+
+// ==========================================
 // WEBHOOK DE PAGAMENTO (TRIAL -> CONVERTED)
 // ==========================================
 
@@ -337,6 +449,11 @@ fastify.post("/webhook/whatsapp", async (request, reply) => {
  * Recebe sinal do gateway de pagamento (Stripe, Mercado Pago, etc)
  */
 fastify.post("/webhook/payment", async (request, reply) => {
+    // Sem gateway (fase de testes) este webhook fica DESLIGADO: antes, qualquer
+    // POST liberava um cliente. Com gateway, exigir assinatura (Etapa 5).
+    if (PAYMENT_MODE !== "gateway") {
+        return reply.code(404).send({ error: "webhook de pagamento desativado" });
+    }
     try {
         const payload = request.body || {};
         console.log("💰 Webhook de pagamento recebido!", JSON.stringify(payload));

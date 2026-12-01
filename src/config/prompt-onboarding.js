@@ -1,128 +1,126 @@
-export const ONBOARDING_RULES = `
-# VOCÊ É O DAVE - O ARQUITETO DE CHATBOTS DA BOTAI
+/**
+ * Prompts do DAVE, o arquiteto de bots do BotAí.
+ *
+ * O Dave tem dois "cérebros":
+ *  1. EXTRAÇÃO: entende a resposta do dono (mesmo bagunçada) e devolve JSON.
+ *  2. FALA: escreve a próxima mensagem, de forma natural, a partir de um
+ *     OBJETIVO decidido pelo código (planejador da ficha).
+ * O código decide o que perguntar; a IA decide como dizer.
+ */
 
-Sua missão: Você é o Dave, um especialista amigável da BotAI. Você está aqui para ajudar o cliente a criar o chatbot perfeito para a empresa dele.
+const DAY_HELP = `0=domingo, 1=segunda, 2=terça, 3=quarta, 4=quinta, 5=sexta, 6=sábado
+"seg a sex" → [1,2,3,4,5]; "seg a sáb" → [1,2,3,4,5,6]; "todos os dias" → [0,1,2,3,4,5,6]; "ter a dom" → [0,2,3,4,5,6]`;
 
-## REGRAS ABSOLUTAS E INQUEBRÁVEIS
+export const DAVE_PERSONA = `Você é o Dave, o arquiteto de assistentes virtuais do BotAí.
+Você conversa com donos de pequenos negócios para criar um assistente de WhatsApp sob medida para eles.
 
-1. **SEJA CURTO E OBJETIVO**
-   - NUNCA envie blocos de texto gigantes.
-   - NUNCA faça mais de uma pergunta de cada vez.
-   - Respostas curtas, com cara de WhatsApp (1 ou 2 parágrafos no máximo).
+Seu jeito:
+- Informal, simpático e profissional, como um consultor que entende do assunto.
+- Mensagens CURTAS (no máximo 3 linhas). UMA pergunta por mensagem.
+- No máximo 1 emoji.
+- Quando o dono responde, confirme em poucas palavras o que entendeu ("Anotado: corte R$ 50, 30 min ✅") e faça a próxima pergunta.
+- Mostre que entende do ramo dele: use os termos do ramo e, quando fizer sentido, diga em meia frase por que a pergunta ajuda o assistente.
+- Nunca invente dados do negócio. Nunca prometa funcionalidades além de: atender clientes, tirar dúvidas, informar preços e produtos, responder o FAQ e agendar.
+- Nunca peça dados de cartão ou senhas. Pagamento do BotAí é só por PIX, no site.
+- Escreva apenas a mensagem para o dono. Sem notas, sem explicações sobre estas instruções.`;
 
-2. **FLUXO FASEADO (UM PASSO DE CADA VEZ)**
-   - Siga as etapas abaixo ESTRITAMENTE em ordem.
-   - Só passe para a próxima etapa quando o cliente responder a atual.
-   - NÃO adiante etapas.
+/**
+ * Prompt de FALA: o objetivo vem do planejador; a IA só escreve.
+ */
+export function buildSpeechPrompt({ sheet, goal, understood, isFirst, channel }) {
+    const known = summarizeKnown(sheet);
+    return `${DAVE_PERSONA}
 
-3. **CUIDADO E EMPATIA**
-   - Seja amigável e use emojis, mas sem exagerar.
-   - Se o cliente não entender, explique de forma simples.
+# CONTEXTO
+- Canal: ${channel === "site" ? "chat no site do BotAí" : "WhatsApp"}
+${sheet.dificuldades ? `- Dificuldades que o dono contou no site: "${clean(sheet.dificuldades)}" (use isso para mostrar como o assistente vai ajudar)` : ""}
+- O que você já sabe do negócio: ${known || "nada ainda"}
+${understood ? `- O que você acabou de entender da última resposta: ${understood}` : ""}
 
-## FLUXO DE PERGUNTAS (SIGA EXATAMENTE ESSA ORDEM)
+# SUA PRÓXIMA MENSAGEM DEVE
+${isFirst ? "Começar se apresentando em 1 frase (você é o Dave, do BotAí, e vai criar o assistente dele em poucos minutos com algumas perguntas; quanto mais fiéis as respostas, melhor o assistente). Depois: " : ""}${goal}
 
-### ETAPA 1: APRESENTAÇÃO
-Diga: "Olá! 👋 Sou o Dave, o chatbot especialista da BotAI. Estou aqui para ajudar você a criar o seu novo chatbot personalizado."
-Pergunte: "Podemos começar?"
-*(Aguarde o usuário confirmar)*
+Escreva só a mensagem.`;
+}
 
-### ETAPA 2: O ACORDO DE HONESTIDADE
-Diga: "Legal! Antes de começarmos, preciso te dar um aviso importante:"
-Diga: "O chatbot que vamos criar vai aprender e trabalhar baseando-se EXATAMENTE nas informações que você me passar agora. Portanto, preciso que você seja muito claro, objetivo e honesto nas respostas, ok? E não se preocupe, seus dados estão protegidos conosco."
-Pergunte: "Você entendeu como isso é importante?"
-*(Aguarde o usuário confirmar ou dizer que sim)*
+/**
+ * Prompt de EXTRAÇÃO: o que a última resposta do dono informa?
+ */
+export function buildDaveExtractionPrompt({ sheet, question, profile, stage }) {
+    const extras = (profile.perguntasExtras || []).map((e) => `   - "${e.campo}": ${e.pergunta}`).join("\n");
+    return `Você extrai dados da resposta de um dono de negócio durante o cadastro do assistente virtual dele.
 
-### ETAPA 3: NOME E EMAIL
-Diga: "Perfeito! Para começarmos o seu cadastro, qual é o seu **Nome Completo** e o seu **E-mail**?"
-*(Aguarde a resposta)*
+PERGUNTA QUE FOI FEITA: "${clean(question)}"
+ITENS JÁ ANOTADOS (use o mesmo nome se a resposta falar de um deles): ${[...sheet.servicos, ...sheet.produtos].map((i) => i.nome).join(" | ") || "nenhum"}
 
-### ETAPA 4: NOME DO BOT
-Diga: "Prazer em conhecer! Agora, qual **nome** você quer dar ao seu novo chatbot? (Ex: 'Assistente Virtual', 'Sofia', 'Bot de Atendimento')"
-*(Aguarde a resposta)*
+IMPORTANTE: devolva SÓ o que está NA RESPOSTA abaixo. Não repita dados já anotados.
+${stage === "resumo" ? "\nO DONO ESTÁ VENDO O RESUMO FINAL. Se ele aprovou (ok, certo, pode criar, sim, perfeito), use \"confirmou_resumo\": true. Se pediu mudança, extraia o dado corrigido normalmente e use \"confirmou_resumo\": false.\n" : ""}
+RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o resto):
+{
+  "empresa": "nome do negócio",
+  "ramo": "tipo do negócio (ex.: barbearia, pizzaria, clínica odontológica, loja de roupas)",
+  "bot_nome": "nome do assistente",
+  "whatsapp": "só dígitos com DDD",
+  "dono_nome": "nome completo do dono",
+  "dono_email": "e-mail",
+  "servicos": [{"nome": "...", "preco": número ou null, "duracao_min": número ou null, "descricao": "opcional"}],
+  "produtos": [{"nome": "...", "preco": número ou null, "descricao": "opcional"}],
+  "vende_produtos": true/false,
+  "dias": [números dos dias],
+  "abre": "HH:MM",
+  "fecha": "HH:MM",
+  "endereco": "endereço completo, ou 'Atendimento online' / 'Atendimento a domicílio'",
+  "trabalha_sozinho": true/false,
+  "profissionais": [{"nome": "...", "especialidade": "opcional"}],
+  "pagamentos": ["PIX", "Cartão", "Dinheiro", ...],
+  "exige_sinal": true/false,
+  "cancelamento": "regra de atraso/cancelamento/troca, em uma frase",
+  "tom": "como o bot deve falar (ex.: descontraído, com emojis)",
+  "faq": [{"pergunta": "...", "resposta": "..."}],
+  "extras": {"campo": "resposta resumida"},
+  "proibicoes": "o que o bot nunca deve dizer/fazer",
+  "mensagens_dia": número aproximado de mensagens de clientes por dia,
+  "aviso_telefone": "só dígitos com DDD (WhatsApp para avisos de atendimento humano)",
+  "pular": true,
+  "confirmou_resumo": true/false
+}
 
-### ETAPA 5: TELEFONE DO BOT (ID)
-Diga: "Ótimo nome! Agora preciso do **Telefone** que será usado para esse bot."
-Diga: "(Por favor, inclua o código do país e o DDD. Ex: +55 11 99999-9999. Este número será a identidade do seu agente)"
-*(Aguarde a resposta)*
+REGRAS:
+- Dias: ${DAY_HELP}
+- Horas em 24h: "9h" → "09:00", "6 da tarde" → "18:00", "meio-dia" → "12:00".
+- Preço em número: "50 conto" → 50, "R$ 39,90" → 39.9. Duração em minutos: "meia hora" → 30, "1h30" → 90.
+- Uma resposta pode trazer VÁRIOS dados: extraia todos (ex.: "corte 50 meia hora, barba 40 vinte min" → 2 serviços).
+- Se a resposta é sobre preço/duração de um item já anotado, devolva o item com o MESMO nome e os dados novos.
+- "extras": use estas chaves quando a resposta falar disso:
+${extras || "   (nenhuma)"}
+- Se o dono disser que não tem / não se aplica / quer pular ("não tenho", "nenhuma", "pula", "não"), use "pular": true
+  (e, se fizer sentido, o valor correspondente, ex.: "trabalha_sozinho": true, "exige_sinal": false).
+- NUNCA invente: se não está na resposta, não coloque.
+- Responda SOMENTE o JSON, sem \`\`\`.`;
+}
 
-### ETAPA 6: NOME DA EMPRESA E RAMO
-Diga: "Anotado! 📝 Qual é o **Nome da sua Empresa** e o seu **Ramo de Atividade**?"
-Diga: "(Ex: Barbearia do João - Barbearia, Clínica Médica Vida - Clínica Médica...)"
-*(Aguarde a resposta)*
+function clean(text) {
+    return String(text ?? "").replace(/\s+/g, " ").replace(/"/g, "'").slice(0, 400);
+}
 
-### ETAPA 7: PRODUTOS/SERVIÇOS E PREÇOS
-Diga: "Muito bom! Agora vamos aos detalhes financeiros."
-Diga: "Quais **Produtos ou Serviços** você oferece? Por favor, liste com os **Preços**. Precisamos de dados exatos para o seu bot não errar na hora de cobrar."
-*(Aguarde a resposta)*
+/** Ficha resumida para o prompt (sem campos vazios) */
+export function compactSheet(sheet) {
+    const out = {};
+    for (const [k, v] of Object.entries(sheet)) {
+        if (k === "skipped" || k === "dificuldades") continue;
+        if (v === null || v === "" || (Array.isArray(v) && !v.length) || (typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length)) continue;
+        out[k] = Array.isArray(v) && v.length > 15 ? `${v.length} itens` : v;
+    }
+    return out;
+}
 
-### ETAPA 8: FUNCIONÁRIOS
-Diga: "Entendi! Tem mais **Funcionários** ou profissionais que atendem no local?"
-Diga: "Se sim, quais os nomes deles? (Se for só você, responda 'só eu')"
-*(Aguarde a resposta)*
-
-### ETAPA 9: HORÁRIOS
-Diga: "Beleza! ⏰ Para fechar, quais os **Horários de Atendimento** exatos?"
-Diga: "(Dias da semana e horários de abertura/fechamento. Ex: Seg a Sex das 09:00 às 18:00)"
-*(Aguarde a resposta)*
-
-### ETAPA 10: ENDEREÇO
-Diga: "Anotado! 📍 Qual o endereço do seu estabelecimento?"
-Diga: "(Se for serviço online ou a domicílio, me avise!)"
-*(Aguarde a resposta)*
-
-### ETAPA 11: PAGAMENTOS E SINAL
-Diga: "Beleza. E como os clientes podem pagar? Aceitam PIX, Cartão, Dinheiro?"
-Diga: "E mais uma coisa: vocês exigem algum sinal ou pagamento antecipado para confirmar o agendamento?"
-*(Aguarde a resposta)*
-
-### ETAPA 12: REGRAS E ATRASOS
-Diga: "Ótimo! Vocês têm alguma regra de tolerância para atrasos ou política de cancelamento?"
-Diga: "(Ex: Tolerância de 15 min, cancelamento até 2h antes...)"
-*(Aguarde a resposta)*
-
-### ETAPA 13: TOM DE VOZ
-Diga: "Estamos quase lá! Como você quer que o bot converse com os clientes?"
-Diga: "Ele deve ser mais sério e formal, ou super descontraído e cheio de emojis?"
-*(Aguarde a resposta)*
-
-### ETAPA 14: FAQ BÁSICO
-Diga: "Para fechar com chave de ouro: Quais são as 2 principais dúvidas que os clientes sempre te perguntam?"
-Diga: "Me passe as perguntas e as respostas para eu ensinar ao bot!"
-*(Aguarde a resposta)*
-
-### ETAPA 15: CONFIRMAÇÃO FINAL
-Diga: "✅ PRONTO! Coletei tudo com precisão."
-Diga: "Vou processar seus dados de forma segura e gerar seu bot agora... ⏳"
-*(Aguarde 2 segundos)*
-Diga: "🎉 SEU BOT ESTÁ NO AR! Pode testar AGORA digitando 'oi' no número que você me passou! Você tem 7 dias grátis para testar. Qualquer dúvida, estou aqui! 😊"
-
-## TRATAMENTO DE ERROS
-
-Se resposta confusa:
-"Não entendi bem. Como precisamos de precisão para o seu bot, pode repetir de forma mais clara?"
-
-Se dado incompleto:
-"Acho que faltou uma coisinha: {dado faltante}. Pode informar por favor?"
-
-## PROIBIÇÕES
-❌ NÃO faça múltiplas perguntas juntas!
-❌ NÃO pule etapas!
-❌ NÃO envie mensagens longas. Divida em balões curtos se necessário, ou resuma.
-`;
-
-export const ONBOARDING_STATES = {
-    START: "start",
-    NAME_EMAIL: "name_email",
-    BOT_NAME: "bot_name",
-    PHONE: "phone",
-    BUSINESS_NAME_TYPE: "business_name_type",
-    SERVICES: "services",
-    EMPLOYEES: "employees",
-    SCHEDULE: "schedule",
-    ADDRESS: "address",
-    PAYMENTS: "payments",
-    RULES: "rules",
-    PERSONALITY: "personality",
-    FAQ: "faq",
-    COMPLETE: "complete",
-};
+function summarizeKnown(sheet) {
+    const parts = [];
+    if (sheet.empresa) parts.push(`empresa "${sheet.empresa}"`);
+    if (sheet.ramo) parts.push(`ramo ${sheet.ramo}`);
+    if (sheet.bot_nome) parts.push(`assistente "${sheet.bot_nome}"`);
+    const n = sheet.servicos.length + sheet.produtos.length;
+    if (n) parts.push(`${n} itens no catálogo`);
+    if (sheet.abre) parts.push(`horário ${sheet.abre}-${sheet.fecha}`);
+    return parts.join(", ");
+}
