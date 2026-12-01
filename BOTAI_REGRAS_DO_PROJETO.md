@@ -1,48 +1,55 @@
-# BotAI — Regras e Contexto do Projeto
+# BotAí — Regras e Contexto do Projeto
 
-> Arquivo de regras para o Projeto "BotAI" no Claude.
-> Resgatado da conversa original de desenvolvimento ("Building a million-dollar business by year-end", última atualização em 11/11/2025).
-> Leia este arquivo inteiro antes de responder qualquer coisa sobre o BotAI.
-
----
-
-## 1. O que é o BotAI
-
-O BotAI é um **chatbot que cria chatbots**. É uma plataforma SaaS white-label e multi-tenant de atendimento automatizado via WhatsApp para pequenos negócios e profissionais autônomos.
-
-- Um **meta-bot** (o "representante oficial do BotAI") conversa com o dono do negócio, faz perguntas e, com as respostas, **gera automaticamente a configuração (JSON)** de um assistente virtual personalizado para aquele negócio.
-- Esse assistente passa a atender os clientes do negócio no WhatsApp: tira dúvidas, informa preços e **agenda horários**.
-- Um único servidor atende **vários negócios ao mesmo tempo**, cada um com seu assistente, nome, personalidade, serviços e regras.
-
-### Público-alvo inicial (foco total no começo)
-- Barbearias
-- Salões de cabeleireiro (feminino)
-- Psicólogos
-- Acupunturistas
-- Dentistas
-- Clínicos gerais
-- Manicures/pedicures
-
-O core também precisa funcionar, sem mudanças, para restaurantes (reserva de mesa), estética, advocacia, contabilidade, fisioterapia etc.
-
-### Modelo de negócio
-- Trial grátis de **7 dias**, liberado na hora pelo próprio meta-bot.
-- Depois do trial: **Setup único R$ 997** + **Mensalidade R$ 197/mês**.
+> Leia este arquivo inteiro antes de responder qualquer coisa sobre o BotAí.
+> Versão 2 — revisada em 01/12/2026, no resgate do projeto. A v1 (conversa original de 11/11/2025) está no histórico do Git.
 
 ---
 
-## 2. Regras inegociáveis do dono do projeto
+## 1. O que é o BotAí
 
-1. **Tudo 100% gratuito.** Não propor soluções pagas (Railway pago, APIs de LLM pagas, Evolution hospedado pago, Twilio etc.). Sempre buscar a alternativa grátis/open-source. Se só existir opção paga, dizer isso claramente e não empurrar.
-2. **LLM local.** Nada de OpenAI/Anthropic API pagas. O modelo roda localmente no LM Studio.
-3. **O core é genérico.** O `prompt-core.js` NUNCA pode citar termos de um ramo específico ("corte", "cabelo", "barba", "consulta"...). Termos específicos entram só via JSON do cliente + builder.
-4. **Novo cliente = novo JSON.** Nenhum cliente novo pode exigir mudança de código.
-5. **Isolamento total entre clientes.** Um assistente nunca pode mencionar serviços de outro negócio (ex.: psicóloga oferecendo barba). Isso é bug crítico.
-6. **Trabalhar por etapas.** Ao fim de cada etapa, parar e alinhar o conhecimento com o Erling para que ele entenda tudo o que foi feito antes de seguir.
-7. **Não supor o estado do código.** Antes de afirmar o que está pronto ou faltando, pedir para ver o arquivo atual (`cat`) ou a estrutura de pastas. O Erling corrige suposições erradas, então confirme primeiro.
-8. **Arquivos completos.** Quando uma alteração for grande, reenviar o arquivo inteiro pronto para substituir, não trechos soltos.
-9. **Terminal: Git Bash no Windows.** Comandos sempre em sintaxe Git Bash (caminhos tipo `/c/Users/...`), não PowerShell/CMD.
-10. **Respostas em português.**
+O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa, comércio, autônomo, o que for) cria, em poucos cliques e uma conversa informal, um **assistente virtual de WhatsApp personalizado**.
+
+### Fluxo do produto (visão aprovada)
+
+1. **Site simples e tecnológico.** A pessoa informa:
+   - nome da empresa
+   - suas dificuldades (o que ela quer resolver no atendimento)
+   - o número de WhatsApp em que o bot vai atender
+2. **Conversa com o Dave** (o meta-bot, no próprio site). Ele bate papo de forma informal e vai coletando o necessário: ramo, produtos/serviços, preços, durações, horários, endereço, equipe, formas de pagamento, regras, tom de voz, FAQ, e o **nome que a pessoa quer dar ao bot**.
+3. **Criação automática.** No fim, o sistema gera o bot personalizado, com o nome pedido, **no número que ela informou**.
+4. **Conexão do número.** O WhatsApp exige que o dono autorize o número (ver seção 8). O site mostra o código de pareamento e a pessoa digita no celular dela. É o único passo manual, e não dá para eliminar.
+5. **Teste grátis de 7 dias.** O bot já atende os clientes dela: conversa, tira dúvidas (FAQ), fala dos produtos, informa preços, agenda e marca compromissos.
+6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 120** (plano Essencial). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Sem pagamento, o bot pausa; pagou, volta na hora.
+
+Cada bot é **individual**: configuração, dados, conversas e agenda isolados. Mas **todos rodam no nosso servidor**. O cliente usa o serviço e nunca recebe código.
+
+### Público-alvo inicial
+Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, manicures. O core precisa funcionar **sem mudanças** para qualquer outro ramo (restaurantes, estética, tatuagem, advocacia, contabilidade, comércio, etc.).
+
+---
+
+## 2. Regras inegociáveis
+
+1. **Infra 100% gratuita.** Nada de servidores ou serviços pagos (Railway pago, Twilio, Evolution hospedado pago). Sempre buscar a alternativa grátis ou open source. Se só existir opção paga, dizer isso claramente e não empurrar.
+   - **Exceções aceitas:** (a) taxa por transação do gateway de pagamento; (b) API do Claude por token (regra 2), sempre com teto de gasto. As duas só crescem junto com a receita.
+2. **LLM: local ou API do Claude, paga por token.** Em 01/12/2026 o Erling liberou usar a API do Claude e pagar por token. Desenvolvimento e testes continuam no LLM local (grátis). O modelo de produção é escolhido pelo benchmark e pela conta de custo em `docs/precificacao-e-protecao.md`. **Todo uso pago tem teto** (ver regra 7).
+3. **Core genérico.** `prompt-core.js`, prompts de extração e validador **nunca** citam termos de um ramo específico (corte, barba, cabelo, consulta, pizza...), **nem em exemplos**. Termo específico só entra via JSON do cliente + builder. *(Foi a principal causa de contaminação na v1.)*
+4. **Novo cliente = nova configuração.** Nenhum cliente novo exige mudança de código.
+5. **Isolamento total entre clientes.** Um bot nunca menciona, vê ou mistura dados, serviços ou conversas de outro negócio. Bug crítico.
+6. **Zero alucinação.** O bot só fala de serviços, preços, profissionais, horários, descontos e políticas que **existem na configuração**. O que não está lá: "não tenho essa informação" ou "não oferecemos". Isso é garantido por código (validador), não só pelo prompt.
+7. **Escopo travado e custo com teto.** O bot de um negócio só faz o trabalho daquele negócio; ninguém usa o bot como assistente geral às nossas custas. Proteção em camadas: filtro antes da IA, escopo no prompt, strikes por telefone, limite de resposta, limite de histórico, cota por pessoa, por plano e teto global de gasto. Detalhes em `docs/precificacao-e-protecao.md`.
+8. **Código fechado.**
+   - Repositório **privado** assim que o produto tiver clientes. *(Hoje está público por decisão do Erling em 01/12/2026.)*
+   - Toda a lógica, os prompts e as configs ficam **só no servidor**. O site (navegador) é só uma tela: não leva prompt, regra de negócio nem chave.
+   - Sem source maps em produção, sem chaves no front, `LICENSE` proprietária, `package.json` com `"private": true`.
+   - Nenhum cliente recebe código ou cópia do bot.
+9. **Dados pessoais protegidos (LGPD).** Conversas, telefones, nomes e configs de clientes reais **nunca** vão para o Git nem para logs públicos. Configs reais geradas pelo onboarding ficam fora do repositório.
+10. **Testes obrigatórios.** Toda correção ou funcionalidade vem com teste. `npm test` precisa passar antes de qualquer commit. Bug de contaminação ou alucinação vira teste para nunca voltar.
+11. **Trabalhar por etapas.** Ao fim de cada etapa, parar e explicar ao Erling o que foi feito, passo a passo, antes de seguir.
+12. **Não supor o estado do código.** Ler o arquivo atual antes de afirmar o que está pronto ou faltando.
+13. **Arquivos completos.** Alteração grande = arquivo inteiro reescrito, não trechos soltos.
+14. **Terminal: Git Bash no Windows.** Comandos em sintaxe Git Bash (`/c/Users/...`).
+15. **Respostas em português.**
 
 ---
 
@@ -50,147 +57,97 @@ O core também precisa funcionar, sem mudanças, para restaurantes (reserva de m
 
 | Camada | Tecnologia |
 |---|---|
-| Runtime | Node.js (ES Modules, `import`/`export`) |
-| LLM | **Qwen 2.5 14B** rodando no **LM Studio** (Local Server), acessado via SDK `openai` com `baseURL` local |
-| LLM anterior (descartado) | meta-llama-3.1-8b-instruct (alucinava e misturava negócios) |
-| WhatsApp | **Evolution API** (open source, Docker, integração `WHATSAPP-BAILEYS`, QR Code) |
-| Túnel público (dev) | **Ngrok** (grátis) |
-| Persistência | JSON em disco (`data/db.json`) |
-| HTTP | API REST própria na porta 3000 |
-| Config de clientes | Arquivos JSON em `src/config/clients/` |
-| Produção futura (grátis) | Render.com free tier (Evolution + BotAI) ou Oracle Cloud free |
+| Site (front) | A definir na Etapa 6. Hospedagem grátis na **Vercel** (só o site: telas, chat com o Dave, painel) |
+| Motor (back) | Node.js 22 (ES Modules) + Fastify, porta 3000 |
+| LLM | **LM Studio** local, API compatível com OpenAI. Modelo escolhido por benchmark (`scripts/benchmark-llm.js`) entre Gemma 4 26B-A4B, Nemotron 3.5 Lightning 30B-A3B e Gemma 4 31B |
+| WhatsApp | **Evolution API** (open source, Docker, Baileys), **uma instância por negócio** |
+| Persistência | JSON em disco (`data/db.json`), instância única, gravação atômica. Migrar para SQLite quando crescer |
+| Agenda externa | Google Calendar (OAuth por cliente, opcional) |
+| Testes | `node --test` (nativo, grátis), `npm test` |
+| Produção 24/7 | PC do Erling ou Oracle Cloud Free (ARM, 24 GB). **A Vercel não roda o motor:** é serverless, com disco só leitura, sem Docker nem LLM |
+
+### Hardware de desenvolvimento
+RTX 3080 Ti (12 GB VRAM), Ryzen 7 7700, 31 GB RAM.
+- Preferir modelos **MoE** (ex.: 26B-**A4B**: só 4B ativos por token).
+- Carregar com **expert offload** ("Force Model Expert Weights onto CPU"): atenção e KV cache na GPU, especialistas na RAM.
+- Ligar **Flash Attention** e **KV cache em Q8**.
+- Contexto mínimo de **8192** (o prompt do bot é longo).
 
 ### Parâmetros do LLM
 - Conversa: `temperature 0.3`, `max_tokens 600`, `top_p 0.9`
-- Extração de dados: `temperature 0.1`, `max_tokens 400`
-- Se houver contaminação de contexto: reduzir context length no LM Studio (8192 → 4096)
+- Extração de dados: `temperature 0.1`, `max_tokens 500`
 
 ---
 
 ## 4. Arquitetura
 
 ```
-CORE (genérico, imutável)          → src/config/prompt-core.js
-   ↓
-BUILDER (injeta dados do cliente)  → src/config/prompt-builder.js  ← lê clients/*.json
-   ↓
-PROMPT FINAL (personalizado por cliente)
-   ↓
-LLM local (Qwen 2.5 14B / LM Studio)
-   ↓
-VALIDATOR (limpa contaminação)     → response-validator.js
-   ↓
-WhatsApp (Evolution API)
+SITE (Vercel) ──HTTPS──▶ MOTOR (servidor próprio)
+                          │
+WhatsApp ─▶ Evolution ─▶ webhook ─▶ roteia pela INSTÂNCIA (= negócio)
+                          │
+              CORE genérico (prompt-core.js)
+                 + BUILDER (prompt-builder.js) ◀── config do negócio (JSON)
+                          ▼
+                     LLM local
+                          ▼
+              VALIDADOR anti-alucinação (confere contra a config)
+                          ▼
+              AGENDA (disponibilidade, sobreposição, sugestões)
+                          ▼
+                 resposta ─▶ WhatsApp do cliente final
 ```
 
-### Fluxo de uma mensagem
-```
-WhatsApp → Evolution API → webhook (POST /api/webhook) → MessageController
-  → client-mapper: telefone → clientId
-  → PromptBuilder carrega/cacheia o JSON do cliente
-  → LLM gera resposta
-  → ResponseValidator limpa/valida
-  → LLM extrai dados estruturados (JSON) do agendamento
-  → Database salva
-  → WhatsAppService envia resposta
-```
+### Regras de roteamento
+- Cada negócio = uma instância da Evolution = um número.
+- A mensagem é roteada pela **instância que recebeu**, nunca pelo telefone de quem enviou. *(Na v1 era pelo remetente, o que estava errado.)*
+- Conversa = chave `clientId:telefone`. A mesma pessoa falando com dois negócios tem duas conversas.
 
-### Estrutura de arquivos conhecida
+### Estrutura atual
 ```
-BotAi/
-├── .env                      # não vai para o Git
-├── .env.example
-├── package.json
-├── docker-compose.yml        # Evolution API local
-├── data/
-│   └── db.json               # persistência (apagar = reset de conversas)
-└── src/
-    ├── config/
-    │   ├── prompt-core.js        # CORE_RULES, CONVERSATION_FLOW, SITUATIONAL_RESPONSES, EXTRACTION_PROMPT
-    │   ├── prompt-builder.js     # classe PromptBuilder
-    │   ├── client-mapper.js      # getClientId(phone)
-    │   └── clients/
-    │       ├── default.json
-    │       ├── dr-joao.json          # exemplo clínica médica
-    │       ├── pizzaria-roma.json    # exemplo restaurante
-    │       ├── botai-onboarding.json # o meta-bot
-    │       └── ...                   # um JSON por cliente
-    ├── controllers/
-    │   └── message.js            # MessageController (multi-tenant)
-    └── services/
-        ├── llm.js                # LLMService: chat(), extract(), testConnection()
-        ├── whatsapp.js           # WhatsAppService (Evolution API; tinha modo MOCK)
-        ├── database.js           # Database (JSON)
-        └── response-validator.js # ResponseValidator: validate(), isValid()
+src/
+├── server.js                 # API + webhooks (WhatsApp, pagamento, OAuth)
+├── config/
+│   ├── prompt-core.js        # regras universais (genéricas!)
+│   ├── prompt-builder.js     # monta o prompt de cada negócio
+│   ├── prompt-onboarding.js  # roteiro do Dave
+│   ├── client-mapper.js      # número → negócio
+│   └── clients/*.json        # configs de exemplo (reais ficam fora do Git)
+├── controllers/
+│   ├── message.js            # atendimento dos negócios
+│   └── onboarding.js         # Dave: cria bots
+└── services/
+    ├── database.js           # getDatabase(): instância ÚNICA
+    ├── llm.js
+    ├── response-validator.js
+    ├── whatsapp.js
+    └── google-calendar.js
+tests/                        # npm test
+scripts/benchmark-llm.js      # teste anti-alucinação com a IA real
+docs/visao-produto.md         # roteiros e anotações de produto
 ```
-> Confirmar a estrutura real com o Erling antes de editar. A localização exata do `response-validator.js` deve ser verificada.
 
 ---
 
-## 5. Componentes
+## 5. Anti-alucinação (duas camadas)
 
-### 5.1 `prompt-core.js` — o DNA imutável
-Regras que valem para qualquer negócio:
-- **Seja direto:** máximo 2 linhas por resposta, uma pergunta por vez, sem explicações e sem sugestões não pedidas.
-- **Fluxo obrigatório:**
-  1. Cumprimentar (se for a primeira mensagem)
-  2. Identificar o que o cliente quer
-  3. Coletar data e horário (na mesma pergunta)
-  4. [Opcional] Escolher profissional
-  5. Coletar nome completo
-  6. Coletar telefone com DDD (11 dígitos)
-  7. Confirmar
-- **Placeholders genéricos:** `{TERM_SERVICE}`, `{TERM_ACTION}`, `{GREETING}`. Nunca usar termos de um ramo.
-- **Situações especiais:**
-  - Horário indisponível → oferecer **3 alternativas** na hora.
-  - Cliente indeciso → listar opções sem explicar cada uma.
-  - Pergunta de preço → "[Serviço] custa R$ X e dura Y. Te interessa?"
-  - Cancelamento → resposta curta e cordial.
-- Proibições explícitas contra mencionar serviços que não estão no JSON do cliente.
-- `EXTRACTION_PROMPT`: prompt para extrair os dados do agendamento em JSON.
+> Estado: a camada 2 está pronta (Etapa 1). A camada 1 é construída na Etapa 2; hoje o validador ainda é a versão da v1, com palavras fixas.
 
-### 5.2 `prompt-builder.js` — motor de personalização
-Classe `PromptBuilder`:
-- `loadClient(clientId)` → lê `src/config/clients/{clientId}.json`
-- `buildAgentPrompt()` → monta CORE + FLOW + identidade + negócio + serviços + profissionais + upsell + pagamentos + situacionais + terminologia
-- `getTerminology(type)` → mapeia tipo de negócio para `{ service, action }`:
-  - clínica médica → "tipo de consulta" / "agendar"
-  - consultório → "consulta" / "marcar"
-  - odontologia → "procedimento" / "agendar"
-  - fisioterapia → "sessão" / "agendar"
-  - salão de beleza → "serviço" / "agendar"
-  - barbearia → "serviço" / "marcar"
-  - manicure → "serviço" / "agendar"
-  - estética → "procedimento" / "agendar"
-  - restaurante / pizzaria → "reserva" / "fazer"
-  - advocacia → "reunião" / "agendar"
-  - contabilidade → "atendimento" / "marcar"
-  - psicologia → "sessão" / "agendar"
-  - default → "atendimento" / "agendar"
-- Auxiliares: `formatDays`, `formatServices`, `buildProfessionalsSection`, `buildUpsellSection`, `getConfig`
+**1. Antes de responder (tempo real, em toda mensagem).** O validador confere a resposta da IA contra a config do negócio:
+- todo `R$` citado precisa existir na lista de preços;
+- todo serviço citado precisa existir;
+- todo nome de profissional precisa existir;
+- horário oferecido precisa estar dentro do expediente e dos dias de atendimento;
+- desconto ou política só se estiver configurado;
+- no máximo 1 pergunta por mensagem, sem vazar `<think>`.
 
-### 5.3 `client-mapper.js`
-`getClientId(phone)` → descobre qual cliente/config responde a cada número. Novos clientes do onboarding são adicionados aqui.
+Se falhar: a IA tenta de novo com o erro apontado. Se falhar de novo, vai uma resposta segura. Tudo é registrado em log para análise.
 
-### 5.4 `message.js` — MessageController multi-tenant
-- Não recebe mais `clientId` no construtor.
-- Mantém cache `this.promptBuilders = {}` (um builder por cliente).
-- `init()` inicializa o banco e testa o LLM uma vez (erro se o LM Studio não responder).
-- `ensureClientLoaded(clientId)` carrega e cacheia o builder.
-- `processMessage` → LLM → **ResponseValidator** → se a resposta continuar contaminada, usa a resposta segura: *"Desculpe, tive um problema. Pode reformular sua pergunta?"*
-- Atenção: já houve bug de `const promptBuilder` declarado duas vezes no mesmo escopo. Reutilizar a variável.
+**2. Antes de agendar.** Serviço que não existe na config **nunca** vira agendamento. Horário ocupado **nunca** é confirmado: a mensagem do sistema substitui a da IA.
 
-### 5.5 `llm.js`
-- SDK `openai` com `baseURL: process.env.LM_STUDIO_URL`, `apiKey: 'lm-studio'`
-- `chat(messages, options)`, `extract(messages)` (pega o primeiro `{...}` da resposta e faz `JSON.parse`), `testConnection()`
-
-### 5.6 `whatsapp.js`
-- Axios com `baseURL` da Evolution e header `apikey`
-- `send(phone, message)` formata o número (`@s.whatsapp.net`)
-- Teve um modo **MOCK** que imprimia no terminal durante os testes
-
-### 5.7 Upsell (vendas casadas)
-Configurável por cliente (`upsell.enabled`). Deve sugerir só serviços do próprio cliente (ex.: barbearia → barba; psicóloga → terapia de casal).
+**Testes:**
+- `npm test`: regras de código, sem IA (rápido, roda sempre).
+- `node scripts/benchmark-llm.js`: cenários de alucinação com a IA real, para escolher o modelo e validar mudanças de prompt.
 
 ---
 
@@ -200,194 +157,77 @@ Configurável por cliente (`upsell.enabled`). Deve sugerir só serviços do pró
 {
   "id": "barbearia-do-ze",
   "active": true,
+  "owner": { "name": "...", "email": "...", "phone": "..." },
+  "trial": { "enabled": true },
   "business": {
-    "name": "Barbearia do Zé",
-    "type": "barbearia",
-    "category": "estética",
-    "phone": "5511999998888",
-    "address": "Rua X, 123 - Cidade, UF",
-    "description": "opcional"
+    "name": "Barbearia do Zé", "type": "barbearia", "category": "beleza",
+    "phone": "5511999998888", "address": "Rua X, 123", "description": "opcional"
   },
-  "ai": {
-    "name": "Bruno",
-    "personality": "descontraído e amigável",
-    "greeting": "E aí! Sou o Bruno, assistente da Barbearia do Zé. Bora agendar?"
-  },
-  "schedule": {
-    "hours": { "start": "10:00", "end": "20:00" },
-    "days": [1, 2, 3, 4, 5, 6],
-    "interval": 30
-  },
-  "services": [
-    { "id": "corte-masc", "name": "Corte masculino", "category": "Cabelo", "price": 40.0, "duration": 30, "emoji": "✂️" },
-    { "id": "barba", "name": "Barba", "category": "Barba", "price": 30.0, "duration": 20, "emoji": "💈" }
-  ],
-  "professionals": { "enabled": false },
-  "upsell": { "enabled": true },
-  "payments": {
-    "methods": ["Dinheiro", "PIX", "Cartão"],
-    "requiresAdvance": false
-  },
-  "features": {
-    "reminder24h": true,
-    "collectCPF": false,
-    "collectEmail": false
-  }
+  "ai": { "name": "Bruno", "personality": "descontraído", "greeting": "...", "faq": [ { "pergunta": "...", "resposta": "..." } ] },
+  "schedule": { "hours": { "start": "10:00", "end": "20:00" }, "days": [1,2,3,4,5,6], "interval": 30 },
+  "services": [ { "id": "corte-masc", "name": "Corte masculino", "category": "Cabelo", "price": 40.0, "duration": 30, "emoji": "✂️" } ],
+  "professionals": { "enabled": false, "list": [ { "name": "..." } ] },
+  "upsell": { "enabled": false },
+  "payments": { "methods": ["PIX", "Cartão"], "requiresAdvance": false },
+  "features": { "reminder24h": true, "googleCalendar": false, "cancellationRules": null }
 }
 ```
 - `schedule.days`: 0 = domingo … 6 = sábado
-- `duration` em minutos, `price` em reais (0 para reservas sem custo)
-- Exemplos de referência: `dr-joao.json` (clínica, aceita convênio, coleta CPF), `pizzaria-roma.json` (reservas, todos os dias 18h–23h)
+- `duration` em minutos (usada na agenda para detectar sobreposição); `price` em reais
 
 ---
 
-## 7. Meta-bot de Onboarding (o "representante oficial do BotAI")
+## 7. Dave, o meta-bot de onboarding
 
-Config: `src/config/clients/botai-onboarding.json` (type `onboarding`, persona "prestativo, empolgante e profissional").
-
-### Comportamento
-1. Apresenta-se e oferece criar um assistente para o negócio do lead, com teste grátis de 7 dias.
-2. Avisa que vai fazer várias perguntas para calibrar o assistente e que é **muito importante responder com a verdade, da forma mais fiel possível**.
-3. Coleta, uma pergunta por vez:
-   - Nome do negócio
-   - Tipo de negócio
-   - Serviços
-   - Preço e duração de **cada** serviço
-   - Dias e horário de atendimento
-   - Endereço
-   - Personalidade desejada
-   - Nome do assistente
-   - (se houver) profissionais, formas de pagamento, upsell
-4. Gera o JSON do cliente → salva em `src/config/clients/` (identificado pelo telefone/slug) → adiciona ao `client-mapper` → ativa trial de 7 dias → envia o número para o lead testar na hora.
-5. Ao final, apresenta os valores pós-trial (R$ 997 setup + R$ 197/mês).
-
-### Exemplo de conversa (roteiro aprovado)
-```
-BotAI: 👋 Sou o BotAI, uma IA que cria assistentes virtuais para pequenos negócios.
-       Quer que eu crie um assistente para o SEU negócio? Teste grátis por 7 dias! 😊
-Lead:  Sim, quero ver!
-BotAI: Primeira pergunta: qual o nome do seu negócio?
-Lead:  Barbearia do Zé
-BotAI: Que serviços você oferece?
-Lead:  corte masculino, barba, sobrancelha
-BotAI: Corte masculino: quanto custa e quanto tempo leva?
-Lead:  40 reais, uns 30 minutos
-...
-BotAI: Que nome você quer dar ao seu assistente?
-Lead:  Bruno
-BotAI: PRONTO! 🎉 Criei o BRUNO, assistente da Barbearia do Zé.
-       Manda uma mensagem para ele e veja funcionando!
-
-[SISTEMA] gera barbearia-do-ze.json → cria instância → conecta número → ativa trial → envia credenciais
-```
-
-### Alternativa já discutida
-Onboarding via Google Forms/Typeform → script converte as respostas em `clients/*.json`.
+- Conversa **informal**, uma pergunta por vez, mensagens curtas.
+- Pede respostas fiéis ("o bot vai trabalhar exatamente com o que você me contar").
+- Coleta: o que o site já trouxe (empresa, dificuldades, WhatsApp) + nome e e-mail do dono, nome do bot, ramo, serviços/produtos com **preço e duração**, equipe, horários e dias, endereço, pagamentos e sinal, regras de atraso e cancelamento, tom de voz, FAQ.
+- No fim: **mostra um resumo para o dono confirmar** antes de gerar. Depois valida o JSON, salva, inicia o trial e conduz a conexão do número.
+- Usa as **dificuldades** informadas no site para personalizar o bot (ex.: "perco cliente porque demoro a responder" → bot focado em responder rápido e agendar).
 
 ---
 
-## 8. Setup WhatsApp gratuito (Evolution API + Ngrok)
+## 8. WhatsApp: conexão do número
 
-### docker-compose.yml
-```yaml
-version: '3'
-services:
-  evolution-api:
-    image: atendai/evolution-api:latest
-    container_name: evolution_api
-    restart: always
-    ports:
-      - "8080:8080"
-    environment:
-      - SERVER_URL=http://localhost:8080
-      - AUTHENTICATION_API_KEY=<SUA_CHAVE>
-      - DATABASE_ENABLED=true
-      - DATABASE_PROVIDER=sqlite
-      - DATABASE_CONNECTION_URI=file:./evolution.db
-      - LOG_LEVEL=INFO
-      - CONFIG_SESSION_PHONE_CLIENT=BotAI
-      - CONFIG_SESSION_PHONE_NAME=Chrome
-    volumes:
-      - evolution_instances:/evolution/instances
-      - evolution_store:/evolution/store
-volumes:
-  evolution_instances:
-  evolution_store:
-```
-
-### Passos
-1. `docker-compose up -d` → checar com `curl http://localhost:8080`
-2. Túnel 1: `ngrok http 8080` (Evolution pública)
-3. Criar instância: `POST /instance/create` com `{"instanceName":"botai","qrcode":true,"integration":"WHATSAPP-BAILEYS"}` (header `apikey`)
-4. QR Code: `GET /instance/connect/botai` → escanear com o WhatsApp
-5. Túnel 2: `ngrok http 3000` (BotAI público)
-6. Webhook: `PUT /webhook/set/botai` com `{"url":"<url-botai>/api/webhook","enabled":true,"webhookByEvents":true,"events":["MESSAGES_UPSERT"]}`
-7. `npm run dev` e mandar mensagem de outro WhatsApp
-
-### .env
-```bash
-# LLM local
-LM_STUDIO_URL=http://localhost:1234/v1
-LM_STUDIO_MODEL=qwen2.5-14b-instruct
-
-# Evolution API
-EVOLUTION_API_URL=https://<url-ngrok-evolution>
-EVOLUTION_API_KEY=<SUA_CHAVE>
-EVOLUTION_INSTANCE=botai
-
-NODE_ENV=development
-PORT=3000
-```
-> Os nomes das variáveis da Evolution apareceram de duas formas na conversa (`EVOLUTION_URL` e `EVOLUTION_API_URL`). O `whatsapp.js` usa `EVOLUTION_API_URL`; padronizar nesse nome. Conferir o valor real de `LM_STUDIO_URL`/`LM_STUDIO_MODEL` no `.env` do Erling.
+- O WhatsApp **exige** que o dono do número autorize o bot. Não há como fazer isso 100% sozinho.
+- Método preferido: **código de pareamento** (a Evolution gera um código de 8 letras; no celular: WhatsApp → Aparelhos conectados → Conectar com número de telefone). Funciona direto no site, sem QR. O QR Code fica como alternativa.
+- ⚠️ O bot passa a responder **todas** as conversas daquele número. Avisar o dono: o ideal é um número dedicado ao atendimento (ex.: WhatsApp Business do negócio, não o pessoal).
+- Dev local: Evolution via Docker + túnel grátis (Ngrok / Cloudflare Tunnel). Webhook com `webhookByEvents: false`; payload v2: `{ event, instance, data: { key, message } }`.
 
 ---
 
-## 9. Testes e comandos úteis
+## 9. Comandos úteis
 
 ```bash
-npm run dev          # sobe o servidor (LM Studio precisa estar com Local Server ligado)
-npm run test:chat    # chat de teste no terminal ("limpar" reseta, "sair" fecha)
+npm run dev                         # servidor (LM Studio ligado)
+npm test                            # testes automáticos
+npm run test:chat                   # conversar pelo terminal
+node scripts/benchmark-llm.js       # anti-alucinação com IA real
 ```
 - HTTP: `POST http://localhost:3000/api/message` com `{"phone":"11999999999","message":"Oi"}`
-- Resetar conversa: `curl -X DELETE http://localhost:3000/api/conversation/<telefone>`
 - Reset total: apagar `data/db.json`
-- Números de teste usados: `11999998888` (barbearia), `11988887777` (psicóloga)
-- Testar cada perfil com conversa limpa, um de cada vez, para verificar contaminação
 
 ---
 
-## 10. Estado do projeto (na última conversa)
+## 10. Estado do projeto (01/12/2026)
 
-### ✅ Pronto e testado
-- Multi-tenant (vários clientes no mesmo servidor)
-- Integração com LLM local (Qwen 2.5 14B)
-- Sistema de prompts: core + builder + JSON
-- Agendamento: coleta, validação de horários, alternativas, confirmação
-- Extração de dados em JSON estruturado
-- Banco JSON persistente
-- API REST
-- Client mapper (telefone → config)
-- Upsell
-- Response validator contra contaminação entre negócios
-- Testes com vários perfis (barbearia, psicóloga etc.)
+Repositório: https://github.com/Erlingsjunior/Bot.AI
 
-### 🔄 Em andamento ou a confirmar com o Erling
-- WhatsApp real via Evolution API + Ngrok (guia completo feito; confirmar se já está conectado)
-- Meta-bot de onboarding (config `botai-onboarding.json` iniciada; confirmar até onde foi implementado)
+### ✅ Etapa 1, Fundação (concluída)
+Banco único e gravação segura · conversas por negócio · agenda com sobreposição e sugestões no expediente · sem agendamento duplicado · serviço inventado não vira agendamento · 20 testes · README e LICENSE.
 
-### ❌ Falta
-- Gerador automático de JSON a partir das respostas do onboarding (se ainda não estiver pronto)
-- Sistema de trial: data de expiração, bloqueio após 7 dias, avisos de expiração
-- Deploy 24/7 gratuito (Render.com free / Oracle Cloud free)
-- Dashboard web (agendamentos, estatísticas, gerenciar configurações), prioridade baixa no MVP
-
-### Ordem de trabalho combinada
-Meta-bot de onboarding → WhatsApp real → Trial → Dashboard
+### Próximas etapas
+2. **Core genérico + anti-alucinação + anti-abuso (escopo travado, strikes, cotas, medição de tokens):** tirar termos de ramo do core, da extração e do validador; validador em tempo real (seção 5); escolher o LLM por benchmark; corrigir `pizzaria-roma.json` (na verdade é um clínico geral).
+3. **Dave completo:** horários e durações reais, resumo para confirmação, validação do JSON, não gerar duas vezes, usar as "dificuldades".
+4. **WhatsApp real:** instância por negócio, código de pareamento, roteamento pela instância, webhook v2.
+5. **Cobrança:** avisos antes do fim do trial, planos por complexidade e cotas de mensagens, link de pagamento, webhook de pagamento com assinatura, pausa e reativação automáticas, edição do bot pelo dono, lembretes de 24h.
+6. **Site + no ar 24/7:** site (formulário + chat com o Dave + conexão do número + painel), motor em servidor grátis.
 
 ---
 
 ## 11. Lições aprendidas
-- Llama 3.1 8B "vazava" serviços de um negócio para outro. Foi limitação do modelo, não do código; a troca para **Qwen 2.5 14B** resolveu a maior parte.
-- Mesmo com um bom modelo, manter o **ResponseValidator** como rede de segurança.
-- O core precisa ser genérico de verdade: qualquer palavra de um ramo no core faz o bot "divagar" em outros ramos.
-- Temperatura baixa (0.3 na conversa, 0.1 na extração) deixa o bot mais obediente.
+- **Contaminação entre conversas tinha 4 causas de código**, não só do modelo: conversas guardadas só pelo telefone, 3 bancos se sobrescrevendo, troca de cliente compartilhada entre requisições e exemplo de barbearia dentro do core. As 3 primeiras foram corrigidas na Etapa 1.
+- Llama 3.1 8B vazava serviços entre negócios; o Qwen 2.5 14B melhorou. Hoje a escolha é feita por benchmark.
+- Mesmo com bom modelo, manter o validador: é código, não confiança.
+- Temperatura baixa (0.3 conversa, 0.1 extração) deixa o bot mais obediente.
+- Testes com IA simulada pegam bugs de lógica em segundos. Testes com a IA real medem alucinação. Os dois são necessários.
