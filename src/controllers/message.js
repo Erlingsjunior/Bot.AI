@@ -82,7 +82,12 @@ export class MessageController {
      * @param {string} text - mensagem
      * @param {string} [clientId] - negócio que deve responder (padrão: descoberto pelo telefone)
      */
-    async processMessage(phone, text, clientId = getClientId(phone)) {
+    /**
+     * @param {{ send?: (phone, message) => Promise<any> }} [channel]
+     *   Para onde vai a resposta. Padrão: WhatsApp. O chat web passa um coletor.
+     */
+    async processMessage(phone, text, clientId = getClientId(phone), channel = {}) {
+        const send = channel.send || ((p, m) => this.whatsapp.send(p, m));
         try {
             console.log(`\n${"=".repeat(70)}`);
             console.log(`📨 Nova mensagem de ${phone} para ${clientId}`);
@@ -100,7 +105,7 @@ export class MessageController {
             if (clientId !== "botai-onboarding" && clientConfig.trial?.enabled) {
                 if (!this.db.isTrialActive(clientId)) {
                     console.log(`⛔ Trial expirado para cliente ${clientId}`);
-                    await this.whatsapp.send(
+                    await send(
                         phone,
                         "⚠️ O período de teste deste bot expirou.\n\nPara continuar usando, entre em contato com o suporte para ativar sua assinatura."
                     );
@@ -114,7 +119,7 @@ export class MessageController {
                 return;
             }
             if (isHumanRequest(text)) {
-                await this.handToHuman(clientId, phone, text, clientConfig);
+                await this.handToHuman(clientId, phone, text, clientConfig, null, send);
                 return;
             }
 
@@ -122,7 +127,7 @@ export class MessageController {
             const gate = await this.guard.precheck(clientId, phone, text, clientConfig);
             if (!gate.allowed) {
                 console.log(`🛡️  Bloqueado antes da IA (${gate.reason})`);
-                await this.whatsapp.send(phone, gate.reply);
+                await send(phone, gate.reply);
                 return; // não entra no histórico: mantém o contexto limpo
             }
 
@@ -136,19 +141,19 @@ export class MessageController {
             await this.guard.recordReply(clientId, phone, reply.usage);
 
             if (reply.error) {
-                await this.whatsapp.send(phone, reply.text);
+                await send(phone, reply.text);
                 return;
             }
 
             if (reply.human) {
-                await this.handToHuman(clientId, phone, text, clientConfig, conversation);
+                await this.handToHuman(clientId, phone, text, clientConfig, conversation, send);
                 return;
             }
 
             if (reply.outOfScope) {
                 console.log("🛡️  Pedido fora do escopo (strike)");
                 await this.guard.addStrike(clientId, phone);
-                await this.whatsapp.send(phone, reply.text);
+                await send(phone, reply.text);
                 return; // fora do escopo também não entra no histórico
             }
 
@@ -176,12 +181,12 @@ export class MessageController {
                 phone,
                 conversation.slice(-LIMITS.storedMessages)
             );
-            await this.whatsapp.send(phone, aiResponse);
+            await send(phone, aiResponse);
 
             console.log("✅ Mensagem processada com sucesso!\n");
         } catch (error) {
             console.error("❌ Erro ao processar mensagem:", error);
-            await this.whatsapp.send(
+            await send(
                 phone,
                 "Desculpe, tive um problema técnico. Pode tentar novamente em alguns segundos?"
             );
@@ -192,7 +197,7 @@ export class MessageController {
      * Passa a conversa para uma pessoa da equipe: card com resumo + dados,
      * aviso ao responsável e resposta educada ao cliente.
      */
-    async handToHuman(clientId, phone, text, config, conversation = null) {
+    async handToHuman(clientId, phone, text, config, conversation = null, send = (p, m) => this.whatsapp.send(p, m)) {
         const history = conversation || [...this.db.getConversation(clientId, phone), { role: "user", content: text }];
         const lastBot = [...history].reverse().find((m) => m.role === "assistant");
         const appointments = this.db
@@ -215,7 +220,7 @@ export class MessageController {
             pause: true,
         });
 
-        await this.whatsapp.send(
+        await send(
             phone,
             `Claro! 😊 Já chamei alguém da equipe de ${config.business.name}. Em instantes uma pessoa continua seu atendimento por aqui.`
         );

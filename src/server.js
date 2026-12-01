@@ -332,6 +332,40 @@ fastify.post("/webhook/whatsapp", async (request, reply) => {
 });
 
 // ==========================================
+// CHAT WEB (widget de atendimento em sites)
+// ==========================================
+
+/**
+ * POST /api/web-chat  { clientId, sessionId, text }
+ * Mesmo atendimento do WhatsApp (validador, anti-abuso, cards), com a
+ * resposta voltando aqui. Só para negócios com `web.enabled` na config.
+ */
+fastify.post("/api/web-chat", async (request, reply) => {
+    const { clientId, sessionId, text } = request.body || {};
+    if (!clientId || !text || !/^[a-zA-Z0-9-]{8,64}$/.test(String(sessionId || ""))) {
+        return reply.code(400).send({ error: "clientId, sessionId e text são obrigatórios" });
+    }
+    const builder = await messageController.ensureClientLoaded(clientId);
+    const config = builder.getConfig();
+    if (config.id !== clientId || !config.web?.enabled) {
+        return reply.code(404).send({ error: "chat web não habilitado para este negócio" });
+    }
+
+    const replies = [];
+    await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
+        send: async (_phone, message) => {
+            replies.push(message);
+            return { success: true };
+        },
+    });
+    return {
+        replies,
+        // vazio = uma pessoa da equipe assumiu a conversa
+        humanTakeover: replies.length === 0,
+    };
+});
+
+// ==========================================
 // ONBOARDING PELO SITE (Dave)
 // ==========================================
 
@@ -560,7 +594,7 @@ fastify.setErrorHandler((error, request, reply) => {
 
 const start = async () => {
     try {
-        const port = process.env.PORT || 3000;
+        const port = process.env.PORT || 3001;
         const host = "0.0.0.0";
 
         await fastify.listen({ port, host });

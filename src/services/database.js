@@ -6,6 +6,15 @@ const DEFAULT_DB_FILE = process.env.BOTAI_DB_FILE || "./data/db.json";
 const DEFAULT_DURATION = 60; // minutos, quando o serviço não informa
 
 /**
+ * Identificador de contato: telefone vira só dígitos ("(11) 9..." = "119...");
+ * sessão web ("web-a1b2c3") é preservada, para dois visitantes nunca se misturarem.
+ */
+export function contactKey(phone) {
+    const s = String(phone ?? "");
+    return /[a-z]/i.test(s) ? s.toLowerCase().replace(/[^a-z0-9-]/g, "") : s.replace(/\D/g, "");
+}
+
+/**
  * Converte "HH:MM" em minutos desde 00:00
  */
 function toMinutes(time) {
@@ -105,8 +114,7 @@ export class Database {
      * tem duas conversas diferentes (isolamento entre clientes).
      */
     static conversationKey(clientId, phone) {
-        const cleanPhone = String(phone).replace(/\D/g, "");
-        return `${clientId}:${cleanPhone}`;
+        return `${clientId}:${contactKey(phone)}`;
     }
 
     /**

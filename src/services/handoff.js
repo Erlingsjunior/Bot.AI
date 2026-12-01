@@ -1,5 +1,6 @@
 import { randomUUID } from "crypto";
 import { LIMITS } from "../config/plans.js";
+import { contactKey } from "./database.js";
 
 /**
  * CARDS DE ATENDIMENTO HUMANO
@@ -43,7 +44,7 @@ export class HandoffService {
     }
 
     key(clientId, phone) {
-        return `${clientId}:${String(phone).replace(/\D/g, "")}`;
+        return `${clientId}:${contactKey(phone)}`;
     }
 
     /** O bot deve ficar em silêncio com essa pessoa (humano assumiu)? */

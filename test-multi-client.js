@@ -1,7 +1,7 @@
 import readline from "readline";
 import axios from "axios";
 
-const API_URL = "http://localhost:3000";
+const API_URL = process.env.BOTAI_URL || "http://localhost:3001";
 
 const CLIENTS = {
     1: {

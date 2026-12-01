@@ -198,3 +198,11 @@ test("só as últimas mensagens vão para a IA (custo não cresce sem fim)", asy
     await controller.processMessage("11966666666", "oi", CLIENT);
     assert.ok(llm.calls[0].length <= 1 + 12, `enviou ${llm.calls[0].length} mensagens`);
 });
+
+test("canal web: a resposta volta para quem chamou, nada sai pelo WhatsApp", async () => {
+    const { whatsapp, controller } = await setup({ chatReplies: ["Oi! Qual serviço?"] });
+    const got = [];
+    await controller.processMessage("web-abc12345", "oi", "tisunami", { send: async (_p, m) => got.push(m) });
+    assert.deepEqual(got, ["Oi! Qual serviço?"]);
+    assert.equal(whatsapp.sent.length, 0);
+});

@@ -1,4 +1,5 @@
 import { LIMITS, getPlanLimits } from "../config/plans.js";
+import { contactKey } from "./database.js";
 
 /**
  * Proteção contra uso indevido ("usar o bot como IA de graça").
@@ -35,7 +36,7 @@ export class AbuseGuard {
     }
 
     key(clientId, phone) {
-        return `${clientId}:${String(phone).replace(/\D/g, "")}`;
+        return `${clientId}:${contactKey(phone)}`;
     }
 
     state(clientId, phone) {

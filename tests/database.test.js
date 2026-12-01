@@ -137,3 +137,14 @@ test("banco corrompido NÃO é sobrescrito", async () => {
 test("getDatabase devolve sempre a mesma instância", () => {
     assert.equal(getDatabase(), getDatabase());
 });
+
+test("sessões web diferentes nunca se misturam (chave preserva o identificador)", async () => {
+    const { contactKey } = await import("../src/services/database.js");
+    assert.notEqual(contactKey("web-a1b2c3"), contactKey("web-x9y8z3"));
+    assert.equal(contactKey("(11) 98888-7777"), "11988887777");
+    const db = await createTempDb();
+    await db.saveConversation("tisunami", "web-aaa111", [{ role: "user", content: "visitante A" }]);
+    await db.saveConversation("tisunami", "web-bbb111", [{ role: "user", content: "visitante B" }]);
+    assert.equal(db.getConversation("tisunami", "web-aaa111")[0].content, "visitante A");
+    assert.equal(db.getConversation("tisunami", "web-bbb111")[0].content, "visitante B");
+});
