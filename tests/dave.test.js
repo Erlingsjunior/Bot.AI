@@ -230,3 +230,11 @@ test("teste interno reprovado: o dono não recebe um bot ruim", async () => {
     assert.equal(r.session.stage, "revisao");
     assert.ok(r.session.qa.passed < r.session.qa.total);
 });
+
+test("'eu e o Léo': o dono entra na equipe pelo nome, nunca como 'Eu'", () => {
+    let s = mergeSheet(emptySheet(), { profissionais: [{ nome: "Eu" }, { nome: "Léo" }] });
+    assert.equal(buildSummary({ ...fullBarbearia(), profissionais: s.profissionais }).includes("Equipe: José, Léo"), true);
+    s = mergeSheet(s, { dono_nome: "Maria Souza" });
+    const cfg = sheetToClientConfig({ ...fullBarbearia(), profissionais: s.profissionais, dono_nome: "Maria Souza" });
+    assert.deepEqual(cfg.professionals.list.map((p) => p.name), ["Maria", "Léo"]);
+});

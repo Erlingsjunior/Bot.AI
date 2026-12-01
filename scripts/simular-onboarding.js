@@ -150,7 +150,9 @@ function score(sheet, truth) {
     ok("horário", sheet.abre === truth.abre && sheet.fecha === truth.fecha, `${sheet.abre}-${sheet.fecha}`);
     if (truth.servicos) {
         for (const [name, [price, dur]] of Object.entries(truth.servicos)) {
-            const s = sheet.servicos.find((x) => norm(x.nome).includes(norm(name)) || norm(name).includes(norm(x.nome)));
+            const s =
+                sheet.servicos.find((x) => norm(x.nome) === norm(name)) ||
+                sheet.servicos.find((x) => norm(x.nome).includes(norm(name)) || norm(name).includes(norm(x.nome)));
             ok(`serviço ${name}`, !!s && Number(s.preco) === price && Number(s.duracao_min) === dur, s ? `R$ ${s.preco}, ${s.duracao_min}min` : "não encontrado");
         }
     }

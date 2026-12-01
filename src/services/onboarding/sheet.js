@@ -42,6 +42,16 @@ export function emptySheet(site = {}) {
     };
 }
 
+/** Marca o próprio dono na equipe ("eu e o Léo") até sabermos o nome dele */
+export const OWNER_TOKEN = "__dono__";
+
+/** Nome exibido do profissional: o dono aparece pelo primeiro nome */
+export function professionalName(p, sheet) {
+    if (p.nome !== OWNER_TOKEN) return p.nome;
+    const first = String(sheet.dono_nome || "").trim().split(/\s+/)[0];
+    return first || "Dono(a)";
+}
+
 export function onlyDigits(v) {
     return String(v ?? "").replace(/\D/g, "");
 }
@@ -105,7 +115,13 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
     };
     mergeList("servicos", patch.servicos, ["preco", "duracao_min", "descricao"]);
     mergeList("produtos", patch.produtos, ["preco", "descricao", "categoria"]);
-    mergeList("profissionais", patch.profissionais, ["especialidade"]);
+    // "eu e o Léo": o "eu" é o próprio dono (nunca um profissional chamado "Eu")
+    const SELF = /^(eu|eu mesm[oa]|eu propri[oa]|eu pr[óo]pri[oa]|o dono|a dona|dono|dona|voc[êe]|me|mim)$/i;
+    mergeList(
+        "profissionais",
+        (patch.profissionais || []).map((p) => (p?.nome && SELF.test(String(p.nome).trim()) ? { ...p, nome: OWNER_TOKEN } : p)),
+        ["especialidade"]
+    );
     for (const f of patch.faq || []) {
         if (f?.pergunta && f?.resposta) s.faq.push({ pergunta: String(f.pergunta), resposta: String(f.resposta) });
     }
@@ -354,7 +370,7 @@ export function buildSummary(sheet) {
     }
     lines.push(`\n🕐 ${sheet.dias.map((d) => DAY[d]).join(", ")}, das ${sheet.abre} às ${sheet.fecha}`);
     if (sheet.endereco) lines.push(`📍 ${sheet.endereco}`);
-    if (sheet.profissionais.length) lines.push(`👥 Equipe: ${sheet.profissionais.map((p) => p.nome).join(", ")}`);
+    if (sheet.profissionais.length) lines.push(`👥 Equipe: ${sheet.profissionais.map((p) => professionalName(p, sheet)).join(", ")}`);
     lines.push(`💳 ${sheet.pagamentos.join(", ")}${sheet.exige_sinal ? " · exige sinal" : ""}`);
     if (sheet.cancelamento) lines.push(`⏱️ Regras: ${sheet.cancelamento}`);
     for (const [k, v] of Object.entries(sheet.extras)) lines.push(`ℹ️ ${v}`);
@@ -439,7 +455,7 @@ export function sheetToClientConfig(sheet) {
             ...(p.categoria ? { category: p.categoria } : {}),
         })),
         professionals: sheet.profissionais.length
-            ? { enabled: true, allowChoice: true, list: sheet.profissionais.map((p) => ({ name: p.nome, ...(p.especialidade ? { specialty: p.especialidade } : {}) })) }
+            ? { enabled: true, allowChoice: true, list: sheet.profissionais.map((p) => ({ name: professionalName(p, sheet), ...(p.especialidade ? { specialty: p.especialidade } : {}) })) }
             : { enabled: false },
         upsell: { enabled: false },
         payments: { methods: sheet.pagamentos, requiresAdvance: sheet.exige_sinal === true },
