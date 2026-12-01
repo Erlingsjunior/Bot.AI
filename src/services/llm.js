@@ -27,6 +27,11 @@ export class LLMService {
                 max_tokens: options.maxTokens || 600,
                 top_p: 0.9,
                 stream: false,
+                // "none" desliga o raciocínio interno do modelo: ~7x mais rápido
+                // no atendimento (medido com scripts/benchmark-llm.js)
+                ...(process.env.LLM_REASONING_EFFORT
+                    ? { reasoning_effort: process.env.LLM_REASONING_EFFORT }
+                    : {}),
             });
 
             const response = completion.choices[0].message.content;

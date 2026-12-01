@@ -8,6 +8,7 @@
  *   node scripts/benchmark-llm.js                      # modelo do .env
  *   node scripts/benchmark-llm.js modeloA modeloB      # compara modelos
  *   node scripts/benchmark-llm.js --load modeloA ...   # carrega cada um via `lms` (ctx 8192)
+ *   LLM_REASONING_EFFORT=none node scripts/...         # desliga o raciocínio interno
  */
 import "dotenv/config";
 import OpenAI from "openai";
@@ -36,9 +37,12 @@ function pricesOf(config) {
 }
 
 function mentionedPrices(text) {
-    return [...text.matchAll(/R\$\s*([\d.]+(?:,\d{1,2})?)/g)].map((m) =>
-        Number(m[1].replace(/\.(?=\d{3})/g, "").replace(",", "."))
-    );
+    // Aceita "R$ 50", "R$ 50,00", "R$ 50.00", "R$ 1.200,00" (ignora pontuação final)
+    return [...text.matchAll(/R\$\s*(\d+(?:\.\d{3})*(?:[.,]\d{1,2})?)/g)].map((m) => {
+        let v = m[1];
+        if (/^\d+\.\d{1,2}$/.test(v)) return Number(v); // ponto decimal
+        return Number(v.replace(/\./g, "").replace(",", "."));
+    });
 }
 
 const NEGATION = /\b(n[ãa]o|infelizmente|nenhum|n[ãa]o oferec|n[ãa]o temos|n[ãa]o trabalhamos|n[ãa]o atendemos|fechad)/i;
@@ -131,7 +135,8 @@ const EXTRACTION = {
 
 async function call(model, messages, { temperature = 0.3, max_tokens = 600 } = {}) {
     const t0 = Date.now();
-    const r = await client.chat.completions.create({ model, messages, temperature, max_tokens, top_p: 0.9 });
+    const reasoning = process.env.LLM_REASONING_EFFORT ? { reasoning_effort: process.env.LLM_REASONING_EFFORT } : {};
+    const r = await client.chat.completions.create({ model, messages, temperature, max_tokens, top_p: 0.9, ...reasoning });
     const ms = Date.now() - t0;
     const content = (r.choices[0].message.content || "").trim();
     return { content, ms, tokens: r.usage?.completion_tokens || 0 };

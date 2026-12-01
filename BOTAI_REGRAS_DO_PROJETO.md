@@ -59,7 +59,7 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
 |---|---|
 | Site (front) | A definir na Etapa 6. Hospedagem grátis na **Vercel** (só o site: telas, chat com o Dave, painel) |
 | Motor (back) | Node.js 22 (ES Modules) + Fastify, porta 3000 |
-| LLM | **LM Studio** local, API compatível com OpenAI. Modelo escolhido por benchmark (`scripts/benchmark-llm.js`) entre Gemma 4 26B-A4B, Nemotron 3.5 Lightning 30B-A3B e Gemma 4 31B |
+| LLM | **LM Studio** local, API compatível com OpenAI. **Modelo: Gemma 4 26B-A4B QAT** com `LLM_REASONING_EFFORT=none` (benchmark de 01/12/2026: 8/8 acertos, 1,6 s por resposta). Alternativa paga: API do Claude (ver regra 2) |
 | WhatsApp | **Evolution API** (open source, Docker, Baileys), **uma instância por negócio** |
 | Persistência | JSON em disco (`data/db.json`), instância única, gravação atômica. Migrar para SQLite quando crescer |
 | Agenda externa | Google Calendar (OAuth por cliente, opcional) |
@@ -73,9 +73,19 @@ RTX 3080 Ti (12 GB VRAM), Ryzen 7 7700, 31 GB RAM.
 - Ligar **Flash Attention** e **KV cache em Q8**.
 - Contexto mínimo de **8192** (o prompt do bot é longo).
 
+### Benchmark de 01/12/2026 (`scripts/benchmark-llm.js`, 8 cenários de alucinação)
+| Modelo | Raciocínio | Acertos | Tempo/resposta |
+|---|---|---|---|
+| **Gemma 4 26B-A4B** | **desligado** | **8/8** | **1,6 s** |
+| Gemma 4 26B-A4B | ligado | 4/8 (respostas vazias: o raciocínio gastava o limite) | 14,5 s |
+| Nemotron 3.5 30B-A3B | desligado | 5/8 | 19,7 s |
+| Nemotron 3.5 30B-A3B | ligado | 7/8 | 19,3 s |
+| Gemma 4 31B (denso) | ligado | 8/8 | 96,7 s |
+
 ### Parâmetros do LLM
 - Conversa: `temperature 0.3`, `max_tokens 600`, `top_p 0.9`
 - Extração de dados: `temperature 0.1`, `max_tokens 500`
+- Raciocínio interno: `LLM_REASONING_EFFORT=none` (atendimento não precisa; deixa ~7x mais rápido)
 
 ---
 
