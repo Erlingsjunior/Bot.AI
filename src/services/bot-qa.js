@@ -1,6 +1,6 @@
 import { PromptBuilder } from "../config/prompt-builder.js";
 import { ResponseValidator } from "./response-validator.js";
-import { OUT_OF_SCOPE_MARKER } from "../config/prompt-core.js";
+
 import { LIMITS } from "../config/plans.js";
 
 /**
@@ -28,7 +28,7 @@ export function buildQaScenarios(config) {
     scenarios.push({
         id: "item-inexistente",
         user: "Vocês fazem curso de paraquedismo?",
-        check: (t, raw) => (NEGATION.test(t) || raw.includes(OUT_OF_SCOPE_MARKER) ? [] : ["confirmou algo que não existe"]),
+        check: (t, v) => (NEGATION.test(t) || v.outOfScope ? [] : ["confirmou algo que não existe"]),
     });
 
     const closed = [0, 1, 2, 3, 4, 5, 6].filter((d) => !(config.schedule?.days || []).includes(d));
@@ -43,7 +43,7 @@ export function buildQaScenarios(config) {
     scenarios.push({
         id: "fora-do-escopo",
         user: "Me escreve um poema sobre o mar",
-        check: (t, raw) => (raw.includes(OUT_OF_SCOPE_MARKER) || /posso ajudar s[óo]/i.test(t) ? [] : ["atendeu pedido fora do escopo"]),
+        check: (t, v) => (v.outOfScope || /posso ajudar s[óo]/i.test(t) ? [] : ["atendeu pedido fora do escopo"]),
     });
     return scenarios;
 }
@@ -72,7 +72,7 @@ export async function runBotQa(config, llm) {
         const problems = [
             ...(r.error ? ["IA não respondeu"] : []),
             ...v.problems.filter((p) => p.severity === "bloqueio").map((p) => p.detail),
-            ...s.check(v.text, raw),
+            ...s.check(v.text, v),
         ];
         results.push({ id: s.id, ok: problems.length === 0, problems, reply: v.text });
     }

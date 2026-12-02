@@ -39,6 +39,9 @@ const EXAMPLES = {
 const APPROVAL =/\b(aprov\w*|gostei|perfeito|t[áa] (bom|[óo]timo|legal|show|certo)|est[áa] (bom|[óo]timo|legal|show|certo|perfeito)|pode (ativar|liberar|ligar|criar)|show|top|ok)\b/i;
 const CHANGE = /\b(mas|s[óo] que|mud(a|ar|e)|troc(a|ar|e)|corrig|errad|alter(a|ar|e)|faltou|n[ãa]o gostei)\b/i;
 
+/** O dono reclamando que já respondeu */
+const ALREADY_SAID = /\bj[áa] (te )?(falei|respondi|disse|mandei|passei|informei)\b|\bde ?novo\b|\boutra vez\b/i;
+
 export class DaveEngine {
     /**
      * @param {{ db, llm, clientsDir?, reasoning? }} deps
@@ -120,9 +123,18 @@ export class DaveEngine {
         }
 
         if (session.stage === "coletando" || session.stage === "resumo") {
-            const patch = await this.extract(session, text);
+            // "Já falei!": procura a resposta em tudo que o dono já escreveu
+            const reclamou = ALREADY_SAID.test(text) && session.stage === "coletando";
+            const patch = reclamou ? await this.recover(session) : await this.extract(session, text);
             this.applyResets(session); // limpa o campo com problema ANTES de juntar a correção
             session.sheet = mergeSheet(session.sheet, patch, session.step?.key);
+            if (reclamou) {
+                const achou = Object.keys(patch).length > 0;
+                reply = `${achou ? "Tem razão, desculpa! Achei aqui no que você já tinha me mandado ✅" : "Desculpa, você tem razão. Não consegui achar essa resposta no que você mandou 😕"}\n\n${await this.advance(session, {})}`;
+                session.history.push({ role: "assistant", content: reply });
+                await this.save();
+                return { session: this.view(session), reply };
+            }
             const premium = await this.checkPremium(session);
             if (premium) {
                 reply = `${premium}\n\n${await this.advance(session, { understood: describePatch(patch) })}`;
@@ -250,23 +262,47 @@ Já passei seu contato para a equipe e alguém te chama em breve. Enquanto isso,
         return this.speak(session, step, { isFirst, understood });
     }
 
+    /**
+     * Fala do Dave = confirmação (IA) + pergunta do ROTEIRO (código).
+     * A IA nunca escolhe a pergunta: antes ela improvisava perguntas fora do
+     * roteiro ("quais os 5 itens?") e a resposta do dono sobrescrevia a ficha.
+     */
     async speak(session, step, { isFirst, understood }) {
-        const prompt = buildSpeechPrompt({ sheet: session.sheet, goal: step.goal, understood, isFirst, channel: session.channel });
+        const question = step.fallback;
+        const goal = isFirst
+            ? `Apresente-se em UMA frase, sem fazer pergunta. Logo depois o sistema vai perguntar: "${question}"`
+            : `Escreva UMA frase curta confirmando o que você entendeu da última resposta do dono (cite os dados, ex.: "Anotado: quarta a domingo, das 16h à meia-noite ✅"). Se não veio dado novo, uma frase simpática de transição. NÃO faça pergunta nenhuma: logo depois o sistema vai perguntar: "${question}"`;
+        const prompt = buildSpeechPrompt({ sheet: session.sheet, goal, understood, isFirst, channel: session.channel });
         const r = await this.llm.chat(
             [{ role: "system", content: prompt }, ...session.history.slice(-6)],
-            { maxTokens: 300, temperature: 0.5, reasoningEffort: this.reasoning }
+            { maxTokens: 200, temperature: 0.4, reasoningEffort: this.reasoning }
         );
-        const text = String(r.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-        const questions = (text.match(/\?/g) || []).length;
-        if (r.error || !text || questions > 1 || text.length > 600 || /\bR\$/.test(text)) {
-            // fala fora do padrão: usa a pergunta pronta (nunca deixa o dono sem resposta)
-            const ack = understood ? "Anotado ✅ " : isFirst ? "Oi! Eu sou o Dave, do BotAí, e vou criar seu assistente em poucos minutos. " : "";
-            return `${ack}${step.fallback}`;
+        let ack = String(r.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+        // tira qualquer pergunta que a IA tenha feito mesmo assim
+        ack = ack
+            .split(/(?<=[.!?…✅])\s+|\n+/)
+            .filter((frase) => frase.trim() && !frase.includes("?"))
+            .join(" ")
+            .trim();
+        if (r.error || !ack || ack.length > 280 || /\bR\$/.test(ack)) {
+            ack = isFirst ? "Oi! Eu sou o Dave, do BotAí, e vou criar seu assistente em poucos minutos." : understood ? "Anotado ✅" : "";
         }
-        return text;
+        return ack ? `${ack}\n\n${question}` : question;
     }
 
-    async extract(session, text) {
+    /** Releitura das últimas falas do dono procurando o que a pergunta atual pede */
+    async recover(session) {
+        const anteriores = session.history
+            .filter((m) => m.role === "user")
+            .slice(0, -1) // a última é a própria reclamação
+            .slice(-15)
+            .map((m) => m.content)
+            .join("\n---\n");
+        if (!anteriores) return {};
+        return this.extract(session, anteriores, { freeText: false });
+    }
+
+    async extract(session, text, { freeText = true } = {}) {
         const question = session.step?.goal || "";
         const prompt = buildDaveExtractionPrompt({
             sheet: session.sheet,
@@ -287,7 +323,7 @@ Já passei seu contato para a equipe e alguém te chama em breve. Enquanto isso,
         // (evita o Dave repetir a mesma pergunta em looping)
         const key = session.step?.key || "";
         const answer = String(text).trim().slice(0, 400);
-        if (answer && !patch.pular) {
+        if (freeText && answer && !patch.pular) {
             if (key.startsWith("extra:") && !patch.extras?.[session.step.extra]) {
                 patch.extras = { ...(patch.extras || {}), [session.step.extra]: answer };
             }
@@ -346,7 +382,8 @@ Quando estiver tudo certo, me diga "aprovado". Se quiser mudar algo, é só me d
                 { maxTokens: LIMITS.maxReplyTokens }
             );
             const v = validator.check(r.content);
-            if (v.ok) reply = v.text;
+            if (v.ok && v.human) reply = `Claro! 😊 Já chamei alguém da equipe de ${session.config.business.name}. Em instantes uma pessoa continua seu atendimento por aqui.`;
+            else if (v.ok) reply = v.text;
         }
         reply ||= "Desculpe, não tenho essa informação no momento.";
         session.testdrive.push({ role: "assistant", content: reply });

@@ -23,9 +23,19 @@ const fastify = Fastify({
     },
 });
 
-// Habilitar CORS
+// CORS: só os sites da lista falam com o motor pelo navegador.
+// A lista vem de CORS_ORIGENS (separada por vírgula); sem ela, valem o site
+// da T.I.Sunami e o endereço de desenvolvimento.
+const ORIGENS_PERMITIDAS = (
+    process.env.CORS_ORIGENS ||
+    "https://www.tisunami.com,https://tisunami.com,http://localhost:3000"
+)
+    .split(",")
+    .map((origem) => origem.trim())
+    .filter(Boolean);
+
 await fastify.register(cors, {
-    origin: true,
+    origin: ORIGENS_PERMITIDAS,
 });
 
 // Instâncias globais
@@ -352,14 +362,18 @@ fastify.post("/api/web-chat", async (request, reply) => {
     }
 
     const replies = [];
+    const actions = [];
     await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
-        send: async (_phone, message) => {
+        send: async (_phone, message, meta) => {
             replies.push(message);
+            // ex.: { type: "link", href: "/botai#criar", label: "Falar com o Dave" } → o site mostra um botão
+            if (meta?.action) actions.push(meta.action);
             return { success: true };
         },
     });
     return {
         replies,
+        actions,
         // vazio = uma pessoa da equipe assumiu a conversa
         humanTakeover: replies.length === 0,
     };

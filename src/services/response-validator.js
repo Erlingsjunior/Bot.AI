@@ -1,4 +1,4 @@
-import { OUT_OF_SCOPE_MARKER } from "../config/prompt-core.js";
+import { parseDecision } from "./decision.js";
 
 /**
  * Validador anti-alucinação em tempo real.
@@ -51,6 +51,25 @@ export class ResponseValidator {
     constructor(config) {
         this.config = config;
         this.allowedPrices = this.buildAllowedPrices();
+        this.ownerText = this.buildOwnerText();
+    }
+
+    /**
+     * Tudo que o dono escreveu sobre o negócio, em minúsculas. Serve para não
+     * bloquear como "invenção" uma oferta que está nos próprios dados
+     * (ex.: um teste grátis descrito no FAQ ou no catálogo).
+     */
+    buildOwnerText() {
+        const c = this.config;
+        return JSON.stringify([
+            c.business?.description,
+            c.ai?.focus,
+            c.ai?.faq,
+            c.ai?.knowledge,
+            c.services,
+            c.products,
+            c.sales,
+        ]).toLowerCase();
     }
 
     /** Preços válidos: cada serviço + somas de 2 e 3 serviços (totais e combos) */
@@ -82,7 +101,8 @@ export class ResponseValidator {
 
     /**
      * Analisa a resposta.
-     * @returns {{ text: string, outOfScope: boolean, problems: {type, severity, detail}[], ok: boolean }}
+     * @returns {{ text: string, outOfScope: boolean, human: boolean, route: string|null, format: string,
+     *             problems: {type, severity, detail}[], ok: boolean }}
      */
     check(raw) {
         const problems = [];
@@ -95,15 +115,20 @@ export class ResponseValidator {
         }
         text = text.trim();
 
-        // 2. Marcador de fora do escopo
-        const outOfScope = text.includes(OUT_OF_SCOPE_MARKER);
-        if (outOfScope) {
-            text = text.replace(OUT_OF_SCOPE_MARKER, "").trim();
-        }
+        // 2. Decisão da IA (JSON) — ou texto puro com marcadores, no formato antigo
+        const decision = parseDecision(text, this.config);
+        text = decision.resposta;
+        const outOfScope = decision.acao === "fora_do_escopo";
+        const human = decision.acao === "chamar_humano";
+        const route = decision.acao === "encaminhar" ? decision.destino : null;
+        const meta = { outOfScope, human, route, format: decision.formato };
+
+        // Chamar uma pessoa não precisa de texto: o sistema responde ao cliente
+        if (human) return { text, ...meta, problems, ok: true };
 
         if (!text) {
             problems.push({ type: "vazia", severity: "bloqueio", detail: "resposta vazia" });
-            return { text, outOfScope, problems, ok: false };
+            return { text, ...meta, problems, ok: false };
         }
 
         // 3. Preços inventados
@@ -115,7 +140,9 @@ export class ResponseValidator {
 
         // 4. Desconto/promoção sem estar configurado
         if (!this.config.discounts?.length) {
-            if (/\d+\s*%|\bdesconto de\b|\bpromo[çc][ãa]o de\b|\bgr[áa]tis\b/i.test(text) && !NEGATION.test(text)) {
+            const offers = text.match(/\d+\s*%|\bdesconto de\b|\bpromo[çc][ãa]o de\b|\bgr[áa]tis\b/gi) || [];
+            const invented = offers.filter((o) => !this.ownerText.includes(o.toLowerCase().replace(/\s+/g, " ")));
+            if (invented.length && !NEGATION.test(text)) {
                 problems.push({ type: "desconto-inventado", severity: "bloqueio", detail: "ofereceu desconto/promoção não configurado" });
             }
         }
@@ -153,7 +180,7 @@ export class ResponseValidator {
         }
 
         const ok = !problems.some((p) => p.severity === "bloqueio");
-        return { text, outOfScope, problems, ok };
+        return { text, ...meta, problems, ok };
     }
 
     /** Mensagem para a IA corrigir a própria resposta na nova tentativa */

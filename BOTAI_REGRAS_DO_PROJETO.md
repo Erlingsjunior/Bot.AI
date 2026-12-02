@@ -7,6 +7,8 @@
 
 ## 1. O que é o BotAí
 
+> **Posicionamento (Erling, 01/12/2026):** o BotAí **não é um chatbot de atendimento; é o primeiro chatbot criador de chatbots.** "Ele entende tudo o que você precisa": a pessoa conta o que quer melhorar no site, no comércio ou na empresa, e ele cria um chatbot personalizado para essa necessidade. Todo texto (site, Marina, Dave) segue isso.
+
 O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa, comércio, autônomo, o que for) cria, em poucos cliques e uma conversa informal, um **assistente virtual de WhatsApp personalizado**.
 
 ### Fluxo do produto (visão aprovada)

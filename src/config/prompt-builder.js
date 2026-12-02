@@ -6,8 +6,19 @@ import {
 import fs from "fs/promises";
 import path from "path";
 import { selectCatalog } from "../services/catalog.js";
+import { selectRelevant, rotate } from "../services/relevance.js";
 
 const MAX_PRODUCTS_IN_PROMPT = 60;
+// Limites do que vai em cada mensagem (prompt grande = LLM local lento).
+// Negócios com menos itens que isso continuam mandando tudo.
+const MAX_KNOWLEDGE_IN_PROMPT = 6;
+const MAX_FAQ_IN_PROMPT = 6;
+const MAX_PHRASES_IN_PROMPT = 6;
+const KNOWLEDGE_TEXT = (i) => i;
+const KNOWLEDGE_PICK = { limit: MAX_KNOWLEDGE_IN_PROMPT, always: 1 };
+const FAQ_KEYWORD_TEXT = (f) => `${f.pergunta} ${f.pergunta} ${f.resposta}`; // pergunta pesa dobrado
+const FAQ_SEMANTIC_TEXT = (f) => `${f.pergunta} ${f.resposta}`;
+const FAQ_PICK = { limit: MAX_FAQ_IN_PROMPT };
 
 const DAY_NAMES = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -97,7 +108,7 @@ ${c.business.description ? `- Descrição: ${asData(c.business.description)}\n` 
 ## FUNCIONAMENTO
 ${this.formatSchedule(c.schedule)}
 
-## SERVIÇOS DISPONÍVEIS (lista completa — nada além disto existe)
+## SERVIÇOS DISPONÍVEIS (${c.ai.knowledge?.length ? 'o que pode ser AGENDADO; tudo mais que o negócio faz está em "O QUE O NEGÓCIO FAZ E SABE"' : 'lista completa — nada além disto existe'})
 ${this.formatServices(c.services)}
 ${this.buildProfessionalsSection()}
 ${this.buildUpsellSection()}
@@ -106,8 +117,11 @@ ${this.buildUpsellSection()}
 - Sinal/pagamento antecipado: ${c.payments?.requiresAdvance ? "SIM, é exigido" : "não é exigido"}
 ${c.features?.cancellationRules ? `\n## REGRAS DE ATRASO E CANCELAMENTO\n${asData(c.features.cancellationRules)}\n` : ""}
 ## DESCONTOS E PROMOÇÕES
-${c.discounts?.length ? c.discounts.map((d) => `- ${asData(d)}`).join("\n") : "Nenhum. Não ofereça nem confirme descontos."}
-${this.buildFaqSection()}`,
+${c.discounts?.length ? c.discounts.map((d) => `- ${asData(d)}`).join("\n") : "Nenhum. Não ofereça nem confirme descontos."}`,
+            this.buildRoutesSection(),
+            // Daqui para baixo muda conforme a pergunta (só o relevante vai junto):
+            // fica DEPOIS da parte fixa para o LLM reaproveitar a leitura do começo.
+            `${this.buildKnowledgeSection(opts.query, opts.selected?.knowledge)}${this.buildFaqSection(opts.query, opts.selected?.faq)}${this.buildVoiceSection(opts.query)}`,
             this.buildProductsSection(opts.query),
             `# HOJE
 Hoje é ${DAY_NAMES[now.getDay()]}, ${localDate(now)}.`,
@@ -168,6 +182,22 @@ ${p.list.map((prof) => `- ${asData(prof.name)}${prof.specialty ? ` (${asData(pro
 Depois do horário, pergunte se o cliente prefere algum deles.\n`;
     }
 
+    /**
+     * ENCAMINHAMENTOS: para onde a IA pode mandar a pessoa (ação "encaminhar").
+     * A IA decide pelo SENTIDO da conversa, a partir da descrição "quando";
+     * o código só confere se o destino existe.
+     */
+    buildRoutesSection() {
+        const routes = (this.config.routes || []).filter((r) => r.id && r.quando);
+        if (!routes.length) return "";
+        const lines = routes.map(
+            (r) =>
+                `- destino "${asData(r.id)}": ${asData(r.quando)}` +
+                (r.nao ? `\n  NÃO encaminhe (responda você mesmo) quando: ${asData(r.nao)}` : "")
+        );
+        return `\n## ENCAMINHAMENTOS (ação "encaminhar")\n${lines.join("\n")}\n`;
+    }
+
     buildUpsellSection() {
         const u = this.config.upsell || {};
         if (!u.enabled || !u.rules?.length) {
@@ -216,9 +246,61 @@ Depois do horário, pergunte se o cliente prefere algum deles.\n`;
 ${list}${sales.instructions ? `\nComo comprar: ${asData(sales.instructions)}\n` : ""}${sales.delivery ? `Entrega: ${asData(sales.delivery)}\n` : ""}`;
     }
 
-    buildFaqSection() {
-        const faq = this.config.ai?.faq || [];
-        if (!faq.length) return "";
+    /**
+     * Seleção por SIGNIFICADO (embeddings) do conhecimento e do FAQ para esta
+     * pergunta. Devolve só o que conseguiu; o que faltar cai na busca por palavras.
+     * @param {import("../services/semantic.js").SemanticIndex} index
+     * @returns {Promise<{ knowledge?: string[], faq?: object[] }>}
+     */
+    async selectSemantic(query, index) {
+        const ai = this.config?.ai || {};
+        const [knowledge, faq] = await Promise.all([
+            index.select(ai.knowledge || [], KNOWLEDGE_TEXT, query, KNOWLEDGE_PICK),
+            index.select(ai.faq || [], FAQ_SEMANTIC_TEXT, query, FAQ_PICK),
+        ]);
+        const out = {};
+        if (knowledge) out.knowledge = knowledge;
+        if (faq) out.faq = faq;
+        return out;
+    }
+
+    /** Prepara (em segundo plano) os vetores do conhecimento e do FAQ deste cliente */
+    warmSemantic(index) {
+        const ai = this.config?.ai || {};
+        return index.warm([...(ai.knowledge || []).map(KNOWLEDGE_TEXT), ...(ai.faq || []).map(FAQ_SEMANTIC_TEXT)]);
+    }
+
+    /** Conhecimento livre do dono: o que o negócio faz, números, como trabalha. */
+    buildKnowledgeSection(query = "", selected = null) {
+        const all = this.config.ai?.knowledge || [];
+        if (!all.length) return "";
+        // O 1º bloco (visão geral) vai sempre; os demais, só os ligados à pergunta.
+        const items = selected || selectRelevant(all, KNOWLEDGE_TEXT, query, KNOWLEDGE_PICK);
+        const partial = items.length < all.length;
+        return `\n## O QUE O NEGÓCIO FAZ E SABE (informação do dono)\n(Tudo aqui existe e pode ser dito. Se o cliente perguntar se o negócio faz algo que está aqui, a resposta é SIM.${partial ? " Esta é uma seleção ligada à conversa; se perguntarem algo que não aparece aqui, diga que vai verificar ou ofereça falar com a equipe." : ""})\n${items
+            .map((i) => `- ${asData(i)}`)
+            .join("\n")}\n`;
+    }
+
+    /** Tom, emojis e frases da casa pedidos pelo dono (frases em rodízio). */
+    buildVoiceSection(query = "") {
+        const v = this.config.ai?.voice;
+        if (!v) return "";
+        let text = "\n## JEITO DE FALAR (pedido do dono)\n";
+        if (v.tone) text += `- Tom: ${asData(v.tone)}\n`;
+        if (v.emojis?.length) text += `- Emojis: use de 1 a ${Number(v.maxEmojis) || 2} por mensagem, variando entre: ${v.emojis.map(asData).join(" ")}\n`;
+        if (v.phrases?.length) {
+            text += `- Frases da casa: use no máximo UMA por mensagem, só quando encaixar na conversa, e não em toda mensagem. Pode adaptar as palavras. Nunca use se o cliente estiver irritado ou o assunto for sério. A informação vem sempre primeiro; a graça vem depois.\n${rotate(v.phrases, query, MAX_PHRASES_IN_PROMPT)
+                .map((f) => `  - ${asData(f)}`)
+                .join("\n")}\n`;
+        }
+        return text;
+    }
+
+    buildFaqSection(query = "", selected = null) {
+        const all = this.config.ai?.faq || [];
+        if (!all.length) return "";
+        const faq = selected || selectRelevant(all, FAQ_KEYWORD_TEXT, query, FAQ_PICK);
         return `\n## PERGUNTAS FREQUENTES (respostas do dono)\n${faq
             .map((f) => `- P: ${asData(f.pergunta)}\n  R: ${asData(f.resposta)}`)
             .join("\n")}\n`;

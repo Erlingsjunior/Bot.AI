@@ -1,10 +1,24 @@
 import OpenAI from "openai";
 import "dotenv/config";
+import { llmQueue, fitToContext, isContextError, QueueFullError, QUEUE_LIMITS } from "./llm-queue.js";
 
 const client = new OpenAI({
     baseURL: process.env.LM_STUDIO_URL,
-    apiKey: "lm-studio",
+    apiKey: process.env.LM_STUDIO_KEY || "lm-studio", // outro servidor compatível (ex.: comparar modelos)
 });
+
+/**
+ * Reserva na nuvem (opcional): qualquer API compatível com OpenAI.
+ * Só entra quando o modelo local não responde (PC desligado, LM Studio fechado).
+ * A chave fica SÓ no .env (LLM_FALLBACK_KEY), nunca no código.
+ */
+const fallback =
+    process.env.LLM_FALLBACK_URL && process.env.LLM_FALLBACK_KEY && process.env.LLM_FALLBACK_MODEL
+        ? {
+              client: new OpenAI({ baseURL: process.env.LLM_FALLBACK_URL, apiKey: process.env.LLM_FALLBACK_KEY }),
+              model: process.env.LLM_FALLBACK_MODEL,
+          }
+        : null;
 
 export class LLMService {
     constructor() {
@@ -26,15 +40,57 @@ export class LLMService {
             const reasoning = options.reasoningEffort ?? process.env.LLM_REASONING_EFFORT;
             const thinking = reasoning && reasoning !== "none";
 
-            const completion = await client.chat.completions.create({
-                model: this.model,
-                messages,
+            // com raciocínio ligado, o "pensamento" consome tokens antes da resposta
+            const maxTokens = (options.maxTokens || 600) + (thinking ? 2000 : 0);
+
+            // Proteção de memória: corta histórico antigo se não couber no contexto
+            const fitted = fitToContext(messages, maxTokens);
+            if (fitted.trimmed) console.log(`✂️  ${fitted.trimmed} mensagem(ns) antiga(s) fora do contexto`);
+
+            const request = {
+                messages: fitted.messages,
                 temperature: options.temperature ?? 0.3,
-                // com raciocínio ligado, o "pensamento" consome tokens antes da resposta
-                max_tokens: (options.maxTokens || 600) + (thinking ? 2000 : 0),
+                max_tokens: maxTokens,
                 top_p: 0.9,
                 stream: false,
-                ...(reasoning ? { reasoning_effort: reasoning } : {}),
+            };
+
+            // Fila: espera a vez em vez de sobrecarregar o modelo local
+            const completion = await llmQueue.run(async () => {
+                try {
+                    return await client.chat.completions.create({
+                        ...request,
+                        model: this.model,
+                        ...(reasoning ? { reasoning_effort: reasoning } : {}),
+                    });
+                } catch (error) {
+                    // Contexto estourou mesmo assim: tenta de novo com metade do espaço
+                    if (isContextError(error)) {
+                        const menor = fitToContext(messages, maxTokens, Math.floor(QUEUE_LIMITS.contextPerSlot * 0.6));
+                        console.warn(`⚠️  Contexto estourou; nova tentativa com ${menor.messages.length} mensagens`);
+                        try {
+                            return await client.chat.completions.create({
+                                ...request,
+                                messages: menor.messages,
+                                model: this.model,
+                                ...(reasoning ? { reasoning_effort: reasoning } : {}),
+                            });
+                        } catch (again) {
+                            if (!fallback) throw again;
+                            error = again;
+                        }
+                    }
+                    if (!fallback) throw error;
+                    const fallbackReasoning = process.env.LLM_FALLBACK_REASONING || "low";
+                    console.warn(`⚠️  Modelo local não respondeu (${error.message}). Usando a reserva: ${fallback.model}`);
+                    return await fallback.client.chat.completions.create({
+                        ...request,
+                        model: fallback.model,
+                        // o raciocínio da reserva também consome tokens: dá folga
+                        max_tokens: (options.maxTokens || 600) + (fallbackReasoning !== "none" ? 2000 : 0),
+                        reasoning_effort: fallbackReasoning,
+                    });
+                }
             });
 
             const response = (completion.choices[0].message.content || "")
@@ -55,13 +111,17 @@ export class LLMService {
                 finishReason: completion.choices[0].finish_reason,
             };
         } catch (error) {
-            console.error("❌ Erro no LLM:", error.message);
+            console.error("❌ Erro no LLM:", error.message, JSON.stringify(llmQueue.snapshot()));
 
-            // Retorna mensagem de erro amigável
+            // Mensagem educada: fila lotada é diferente de falha
             return {
-                content: "Desculpe, tive um problema técnico. Pode repetir?",
+                content:
+                    error instanceof QueueFullError
+                        ? "Estou atendendo muita gente agora 😅 Me manda sua mensagem de novo em um minutinho?"
+                        : "Opa, tive uma instabilidade rápida aqui. Pode mandar de novo?",
                 error: true,
                 errorMessage: error.message,
+                queueFull: error instanceof QueueFullError,
             };
         }
     }

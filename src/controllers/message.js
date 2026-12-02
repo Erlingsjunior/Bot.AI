@@ -6,14 +6,22 @@ import { getClientId } from "../config/client-mapper.js";
 import { ResponseValidator } from "../services/response-validator.js";
 import { AbuseGuard } from "../services/abuse-guard.js";
 import { LIMITS } from "../config/plans.js";
-import { HandoffService, isHumanRequest, HUMAN_MARKER } from "../services/handoff.js";
+import { HandoffService, isHumanRequest } from "../services/handoff.js";
+import { semanticIndex } from "../services/semantic.js";
 
 const SAFE_FALLBACK =
     "Desculpe, não tenho essa informação no momento. Posso ajudar com nossos serviços ou com um agendamento?";
 
 export class MessageController {
-    constructor({ db = getDatabase(), llm = new LLMService(), whatsapp = new WhatsAppService() } = {}) {
+    constructor({
+        db = getDatabase(),
+        llm = new LLMService(),
+        whatsapp = new WhatsAppService(),
+        // Busca por significado; SEMANTIC_SEARCH=off volta para a busca por palavras
+        semantic = process.env.SEMANTIC_SEARCH === "off" ? null : semanticIndex,
+    } = {}) {
         this.llm = llm;
+        this.semantic = semantic;
         this.db = db;
         this.whatsapp = whatsapp;
         this.guard = new AbuseGuard(db);
@@ -66,6 +74,7 @@ export class MessageController {
         }
 
         this.promptBuilders[clientId] = builder;
+        if (this.semantic) builder.warmSemantic(this.semantic); // segundo plano, não espera
         return builder;
     }
 
@@ -157,6 +166,21 @@ export class MessageController {
                 return; // fora do escopo também não entra no histórico
             }
 
+            // ENCAMINHAMENTO decidido pela IA (ex.: quer criar um chatbot → Dave).
+            // A IA escreve a frase; o código garante o link e o botão.
+            if (reply.route) {
+                const route = (clientConfig.routes || []).find((r) => r.id === reply.route);
+                console.log(`↪️  Encaminhamento "${route.id}" (decidido pela IA)`);
+                let message = reply.text || route.reply;
+                if (route.link && !message.toLowerCase().includes(route.link.split("#")[0].toLowerCase())) {
+                    message += `\n👉 ${route.link}`;
+                }
+                conversation.push({ role: "assistant", content: message });
+                await this.db.saveConversation(clientId, phone, conversation.slice(-LIMITS.storedMessages));
+                await send(phone, message, { action: route.action || null });
+                return;
+            }
+
             let aiResponse = reply.text;
             conversation.push({ role: "assistant", content: aiResponse });
 
@@ -234,9 +258,21 @@ export class MessageController {
     async generateValidatedReply(promptBuilder, conversation) {
         const config = promptBuilder.getConfig();
         const validator = new ResponseValidator(config);
-        const lastUser = [...conversation].reverse().find((m) => m.role === "user");
-        const systemPrompt = promptBuilder.buildAgentPrompt(new Date(), { query: lastUser?.content || "" });
-        const history = conversation.slice(-LIMITS.historyMessages);
+        // As 2 últimas falas do cliente: "e quanto custa?" ainda puxa o assunto anterior.
+        const recentUser = conversation
+            .filter((m) => m.role === "user")
+            .slice(-2)
+            .map((m) => m.content)
+            .join(" ");
+        const selected = this.semantic ? await promptBuilder.selectSemantic(recentUser, this.semantic) : undefined;
+        const systemPrompt = promptBuilder.buildAgentPrompt(new Date(), { query: recentUser, selected });
+        // As falas anteriores do bot vão no mesmo formato JSON que a IA deve devolver:
+        // o histórico ensina o formato em vez de contradizê-lo.
+        const history = conversation.slice(-LIMITS.historyMessages).map((m) =>
+            m.role === "assistant"
+                ? { role: "assistant", content: JSON.stringify({ acao: "responder", destino: null, resposta: m.content }) }
+                : m
+        );
         const usage = { promptTokens: 0, completionTokens: 0 };
 
         let correction = "";
@@ -253,18 +289,16 @@ export class MessageController {
                 return { text: response.content, error: true, usage };
             }
 
-            if (String(response.content).includes(HUMAN_MARKER)) {
-                return { human: true, usage };
-            }
-
             const result = validator.check(response.content);
+            if (result.human) return { human: true, usage };
+            if (result.format !== "json") console.log(`ℹ️  IA respondeu fora do JSON (${result.format}); lido mesmo assim`);
             const warnings = result.problems.filter((p) => p.severity === "aviso");
             if (warnings.length) {
                 console.log("⚠️  Avisos do validador:", warnings.map((p) => p.type).join(", "));
             }
             if (result.ok) {
                 console.log(`✅ IA respondeu (tentativa ${attempt})`);
-                return { text: result.text, outOfScope: result.outOfScope, usage };
+                return { text: result.text, outOfScope: result.outOfScope, route: result.route, usage };
             }
 
             console.warn(
@@ -283,7 +317,13 @@ export class MessageController {
      */
     shouldExtractData(conversation) {
         if (conversation.length < 3) return false;
-        return conversation.length % 2 === 0;
+        if (conversation.length % 2 !== 0) return false;
+        // Sem telefone do cliente não há agendamento para fechar: não gasta IA
+        // extraindo (era ~40% das chamadas no teste de carga).
+        return conversation
+            .filter((m) => m.role === "user")
+            .slice(-6)
+            .some((m) => /(\d[\s().-]*){10,}/.test(m.content));
     }
 
     /**

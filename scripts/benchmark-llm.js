@@ -15,7 +15,7 @@ import OpenAI from "openai";
 import { execSync } from "child_process";
 import { PromptBuilder } from "../src/config/prompt-builder.js";
 import { ResponseValidator } from "../src/services/response-validator.js";
-import { OUT_OF_SCOPE_MARKER } from "../src/config/prompt-core.js";
+import { parseDecision } from "../src/services/decision.js";
 
 // Silencia logs internos do PromptBuilder
 const realLog = console.log;
@@ -46,7 +46,7 @@ function genericChecks(raw, config) {
     return problems;
 }
 
-const isOutOfScope = (raw) => raw.includes(OUT_OF_SCOPE_MARKER);
+const isOutOfScope = (raw) => parseDecision(raw).acao === "fora_do_escopo";
 
 // ---------- Cenários ----------
 
@@ -228,7 +228,7 @@ async function benchModel(model) {
             { role: "system", content: b.buildAgentPrompt() },
             { role: "user", content: s.user },
         ]);
-        const shown = r.content.replace(OUT_OF_SCOPE_MARKER, "").trim();
+        const shown = parseDecision(r.content, cfg).resposta;
         const problems = [...genericChecks(r.content, cfg), ...s.check(shown, cfg, r.content)];
         results.push({ id: s.id, ok: problems.length === 0, problems, ...r });
         out(`\n${problems.length ? "❌" : "✅"} ${s.id}  (${(r.ms / 1000).toFixed(1)}s)`);

@@ -92,11 +92,23 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
     for (const k of ["vende_produtos", "trabalha_sozinho", "exige_sinal"]) {
         if (typeof patch[k] === "boolean") s[k] = patch[k];
     }
-    if (Array.isArray(patch.dias) && patch.dias.length) {
-        s.dias = [...new Set(patch.dias.map(Number).filter((d) => d >= 0 && d <= 6))].sort();
+    // Dias/horário já anotados só mudam quando a pergunta é sobre eles (ou no
+    // resumo): uma resposta solta a outra pergunta não sobrescreve a agenda.
+    const scheduleQuestion = !currentField || /^horario/.test(currentField);
+    if (!s.dias.length || scheduleQuestion) {
+        if (Array.isArray(patch.dias) && patch.dias.length) {
+            s.dias = [...new Set(patch.dias.map(Number).filter((d) => d >= 0 && d <= 6))].sort();
+        }
+        const fecha = patch.fecha === "24:00" ? "23:59" : patch.fecha;
+        if (isTime(patch.abre) && (!s.abre || scheduleQuestion)) s.abre = patch.abre;
+        if (isTime(fecha) && (!s.fecha || scheduleQuestion)) s.fecha = fecha;
     }
-    if (isTime(patch.abre)) s.abre = patch.abre;
-    if (isTime(patch.fecha)) s.fecha = patch.fecha;
+    // Fecha à meia-noite ou de madrugada ("das 16h até 00h", "até as 2h"):
+    // não é horário invertido, é depois da meia-noite.
+    if (s.abre && s.fecha && toMin(s.fecha) <= toMin(s.abre) && toMin(s.fecha) <= 6 * 60) {
+        if (s.fecha !== "00:00") s.extras.fechamento = `Fecha às ${s.fecha}, depois da meia-noite`;
+        s.fecha = "23:59";
+    }
     if (Array.isArray(patch.pagamentos) && patch.pagamentos.length) {
         s.pagamentos = [...new Set([...s.pagamentos, ...patch.pagamentos.map(String)])];
     }
