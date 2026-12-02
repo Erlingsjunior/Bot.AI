@@ -13,6 +13,7 @@ import { getClientId, loadClients } from "./config/client-mapper.js";
 import { getProfile } from "./services/branch-profiles.js";
 import { buildTemplateCsv } from "./services/catalog.js";
 import { PAYMENT_MODE } from "./config/plans.js";
+import { exigeAdmin } from "./services/admin-auth.js";
 
 const fastify = Fastify({
     logger: {
@@ -88,6 +89,13 @@ fastify.addHook("onReady", async () => {
 });
 
 // ==========================================
+// ROTAS INTERNAS: só com a chave de administrador
+// ==========================================
+// O motor fica público pelo túnel. Conversas, agenda e estatísticas têm dados
+// pessoais (LGPD): sem ADMIN_KEY no .env essas rotas ficam fechadas para todos.
+const ADMIN = { preHandler: exigeAdmin };
+
+// ==========================================
 // ROTAS DE TESTE (HTTP)
 // ==========================================
 
@@ -95,7 +103,7 @@ fastify.addHook("onReady", async () => {
  * POST /api/message
  * Envia mensagem para o bot (para testes locais)
  */
-fastify.post("/api/message", async (request, reply) => {
+fastify.post("/api/message", ADMIN, async (request, reply) => {
     try {
         const { phone, message } = request.body;
 
@@ -134,7 +142,7 @@ fastify.post("/api/message", async (request, reply) => {
  * GET /api/conversation/:phone
  * Busca histórico de conversa
  */
-fastify.get("/api/conversation/:phone", async (request, reply) => {
+fastify.get("/api/conversation/:phone", ADMIN, async (request, reply) => {
     const { phone } = request.params;
 
     const conversation = db.getConversation(getClientId(phone), phone);
@@ -150,7 +158,7 @@ fastify.get("/api/conversation/:phone", async (request, reply) => {
  * DELETE /api/conversation/:phone
  * Reseta conversa
  */
-fastify.delete("/api/conversation/:phone", async (request, reply) => {
+fastify.delete("/api/conversation/:phone", ADMIN, async (request, reply) => {
     const { phone } = request.params;
 
     await messageController.resetConversation(phone);
@@ -165,7 +173,7 @@ fastify.delete("/api/conversation/:phone", async (request, reply) => {
  * GET /api/appointments
  * Lista agendamentos
  */
-fastify.get("/api/appointments", async (request, reply) => {
+fastify.get("/api/appointments", ADMIN, async (request, reply) => {
     const { date, phone, clientId } = request.query;
 
     const filter = {};
@@ -185,7 +193,7 @@ fastify.get("/api/appointments", async (request, reply) => {
  * POST /api/appointments/:id/cancel
  * Cancela agendamento
  */
-fastify.post("/api/appointments/:id/cancel", async (request, reply) => {
+fastify.post("/api/appointments/:id/cancel", ADMIN, async (request, reply) => {
     const { id } = request.params;
 
     const success = await db.cancelAppointment(id);
@@ -201,7 +209,7 @@ fastify.post("/api/appointments/:id/cancel", async (request, reply) => {
  * GET /api/stats
  * Estatísticas gerais
  */
-fastify.get("/api/stats", async (request, reply) => {
+fastify.get("/api/stats", ADMIN, async (request, reply) => {
     return db.getStats();
 });
 
@@ -214,7 +222,7 @@ fastify.get("/api/stats", async (request, reply) => {
  * Inicia o fluxo de autenticação
  * Query: ?clientId=11999998888
  */
-fastify.get("/auth/google", async (request, reply) => {
+fastify.get("/auth/google", ADMIN, async (request, reply) => {
     const { clientId } = request.query;
 
     if (!clientId) {
@@ -493,10 +501,7 @@ fastify.post("/api/onboarding/:id/pay", async (request, reply) => {
 });
 
 /** Painel do Erling (pix-manual): confirma um PIX recebido. Exige ADMIN_KEY. */
-fastify.post("/api/admin/payments/:clientId/confirm", async (request, reply) => {
-    if (!process.env.ADMIN_KEY || request.headers["x-admin-key"] !== process.env.ADMIN_KEY) {
-        return reply.code(401).send({ error: "não autorizado" });
-    }
+fastify.post("/api/admin/payments/:clientId/confirm", ADMIN, async (request, reply) => {
     const ok = await db.convertTrial(request.params.clientId);
     return ok ? { status: "pago" } : reply.code(404).send({ error: "Trial não encontrado" });
 });

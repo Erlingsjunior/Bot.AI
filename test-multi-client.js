@@ -1,5 +1,9 @@
 import readline from "readline";
+import "dotenv/config";
 import axios from "axios";
+
+// rotas de teste exigem a chave de administrador do .env
+axios.defaults.headers.common["x-admin-key"] = process.env.ADMIN_KEY || "";
 
 const API_URL = process.env.BOTAI_URL || "http://localhost:3001";
 
