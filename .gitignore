@@ -7,3 +7,7 @@ service-account.json
 # Configs de clientes REAIS gerados pelo onboarding (têm dados pessoais).
 # Padrão: <slug>-<telefone>.json
 src/config/clients/*-[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]*.json
+
+# Pesquisas de mercado e estratégia (repositório é público)
+research_notes/
+reports/

@@ -138,3 +138,20 @@ O Dave já coleta tudo isso no onboarding, então o sistema **calcula a complexi
 1. **Modelo de produção:** Haiku 5.5, Sonnet 5.5, Opus 5.5 ou LLM local. O benchmark mede a qualidade; a tabela da seção 1 mostra o custo.
 2. **Planos e preços** da seção 3: confirmar valores e limites.
 3. **O que acontece no limite do plano:** pausar o bot ou cobrar excedente automaticamente.
+
+---
+
+## 6. WhatsApp oficial e e-mail dentro da mensalidade (decisão de 01/12/2026)
+
+O BotAí usa **só a API oficial do WhatsApp**. As tarifas da Meta e o custo de envio de e-mail são **embutidos no plano**, com franquia e repasse transparente do excedente.
+
+| Custo (Brasil, 2026, fontes secundárias) | Valor |
+|---|---|
+| Atendimento (cliente escreve primeiro) | 1.000 grátis/número/mês; depois R$ 0,035 |
+| Utilidade (lembrete, confirmação) | R$ 0,035 |
+| Marketing (campanha iniciada por nós) | R$ 0,32 |
+| E-mail (Amazon SES) | ~R$ 0,58 por **mil** e-mails |
+
+Exemplo: uma barbearia com 600 conversas/mês e 300 mensagens de campanha custa ~R$ 0 de atendimento + ~R$ 96 de marketing. Com 30 mil e-mails, ~R$ 17.
+
+**A definir (decisão do Erling):** franquia de mensagens de marketing e de e-mails por plano, e preço do excedente.

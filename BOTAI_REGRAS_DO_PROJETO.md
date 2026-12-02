@@ -20,7 +20,7 @@ O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa
    - **Catálogo por planilha:** conforme o ramo, o site oferece um modelo (CSV) para baixar: produtos (nome, descrição, preço), cardápio (sabor, ingredientes, preço por tamanho), procedimentos (duração, preço, convênio) etc. O dono preenche e envia; o sistema revisa sozinho e aponta, linha por linha, o que corrigir.
    - **Teste interno automático:** antes de mostrar ao dono, o sistema testa o bot criado (preços, serviço inexistente, dia fechado, fora do escopo). Só segue se passar.
    - **Test-drive do dono:** o dono conversa com o bot como se fosse cliente. Se ele aprovar, segue para o pagamento; se não, diz o que mudar e o Dave ajusta.
-4. **Conexão do número.** O WhatsApp exige que o dono autorize o número (ver seção 8). O site mostra o código de pareamento e a pessoa digita no celular dela. É o único passo manual, e não dá para eliminar.
+4. **Conexão do número.** Só pela **API oficial do WhatsApp** (ver seção 8). O dono autoriza o número pelo cadastro oficial da Meta, guiado pelo Dave. É o único passo manual, e não dá para eliminar.
 5. **Teste grátis de 7 dias.** O bot já atende os clientes dela: conversa, tira dúvidas (FAQ), fala dos produtos, informa preços, agenda e marca compromissos.
    - **Pagamento só por PIX.** Ao fim dos 7 dias, o dono entra no site e paga o PIX.
    - **Fase de testes (atual, sem CNPJ e sem gateway):** `PAYMENT_MODE=simulado` — o botão "Pagar" confirma na hora e **nada é cobrado** (só para testar o fluxo). Alternativa `pix-manual`: O site mostra a chave PIX do Erling e o valor; o Erling confirma o recebimento num painel e o bot é liberado. Depois, com CNPJ ou gateway que aceite CPF, a confirmação passa a ser automática (webhook) sem mudar o resto.
@@ -39,7 +39,7 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
 ## 2. Regras inegociáveis
 
 1. **Infra 100% gratuita.** Nada de servidores ou serviços pagos (Railway pago, Twilio, Evolution hospedado pago). Sempre buscar a alternativa grátis ou open source. Se só existir opção paga, dizer isso claramente e não empurrar.
-   - **Exceções aceitas:** (a) taxa por transação do gateway de pagamento; (b) API do Claude por token (regra 2), sempre com teto de gasto. As duas só crescem junto com a receita.
+   - **Exceções aceitas:** (a) taxa por transação do gateway de pagamento; (b) API do Claude por token (regra 2), sempre com teto de gasto; (c) **tarifas da Meta pelo WhatsApp oficial** e envio de e-mail (ex.: Amazon SES), **embutidas na mensalidade** do cliente. Todas só crescem junto com a receita.
 2. **LLM: local ou API do Claude, paga por token.** Em 01/12/2026 o Erling liberou usar a API do Claude e pagar por token. Desenvolvimento e testes continuam no LLM local (grátis). O modelo de produção é escolhido pelo benchmark e pela conta de custo em `docs/precificacao-e-protecao.md`. **Todo uso pago tem teto** (ver regra 7).
 3. **Core genérico.** `prompt-core.js`, prompts de extração e validador **nunca** citam termos de um ramo específico (corte, barba, cabelo, consulta, pizza...), **nem em exemplos**. Termo específico só entra via JSON do cliente + builder. *(Foi a principal causa de contaminação na v1.)*
 4. **Novo cliente = nova configuração.** Nenhum cliente novo exige mudança de código.
@@ -69,7 +69,7 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
 | Site (front) | A definir na Etapa 6. Hospedagem grátis na **Vercel** (só o site: telas, chat com o Dave, painel) |
 | Motor (back) | Node.js 22 (ES Modules) + Fastify, porta 3000 |
 | LLM | **LM Studio** local, API compatível com OpenAI. **Modelo: Gemma 4 26B-A4B QAT** com `LLM_REASONING_EFFORT=none` (benchmark de 01/12/2026: 8/8 acertos, 1,6 s por resposta). Alternativa paga: API do Claude (ver regra 2) |
-| WhatsApp | **Evolution API** (open source, Docker, Baileys), **uma instância por negócio** |
+| WhatsApp | **Somente a API oficial da Meta** (WhatsApp Business Platform / Cloud API), direto ou pela Evolution API **em modo Cloud API**. **Nunca** o modo Baileys / WhatsApp Web (decisão de 01/12/2026) |
 | Persistência | JSON em disco (`data/db.json`), instância única, gravação atômica. Migrar para SQLite quando crescer |
 | Agenda externa | Google Calendar (OAuth por cliente, opcional) |
 | Testes | `node --test` (nativo, grátis), `npm test` |
@@ -232,12 +232,23 @@ Limites em `src/config/plans.js` (`AUTOMATION_LIMITS`). O plano (Essencial/Profi
 
 ---
 
-## 8. WhatsApp: conexão do número
+## 8. WhatsApp: somente a API oficial
 
-- O WhatsApp **exige** que o dono do número autorize o bot. Não há como fazer isso 100% sozinho.
-- Método preferido: **código de pareamento** (a Evolution gera um código de 8 letras; no celular: WhatsApp → Aparelhos conectados → Conectar com número de telefone). Funciona direto no site, sem QR. O QR Code fica como alternativa.
-- ⚠️ O bot passa a responder **todas** as conversas daquele número. Avisar o dono: o ideal é um número dedicado ao atendimento (ex.: WhatsApp Business do negócio, não o pessoal).
-- Dev local: Evolution via Docker + túnel grátis (Ngrok / Cloudflare Tunnel). Webhook com `webhookByEvents: false`; payload v2: `{ event, instance, data: { key, message } }`.
+**Decisão do Erling (01/12/2026): só o caminho oficial.** Nada de Baileys / WhatsApp Web / APIs não oficiais, nem em teste com número de cliente.
+
+**Por quê:** o caminho não oficial viola os termos do WhatsApp, pode banir o número do negócio do cliente sem aviso nem recurso, quebra quando o WhatsApp muda por dentro e torna campanhas inviáveis (disparo em massa é o que a Meta mais caça). Um cliente perdendo o número por causa do BotAí destruiria a reputação da T.I.Sunami.
+
+**Como funciona o oficial (WhatsApp Business Platform / Cloud API):**
+- O dono conecta o número pelo **cadastro oficial da Meta** (conta empresarial + verificação). O Dave guia passo a passo.
+- **Custos da Meta no Brasil (2026, fontes secundárias, conferir na tabela oficial):**
+  - responder quem escreveu primeiro (serviço): **1.000 grátis por número por mês**, depois R$ 0,035;
+  - utilidade (lembrete, confirmação): R$ 0,035;
+  - marketing (campanha que nós iniciamos): **R$ 0,32**;
+  - quem chega por anúncio "clique para WhatsApp": janela de 7 dias grátis.
+- **Regras:** opt-in obrigatório para marketing; fora da janela de 24h, só modelos de mensagem aprovados pela Meta; número novo começa com limite de 250 destinatários/dia em disparos e sobe com o tempo; todo pedido de "parar" é atendido.
+- **Custos embutidos na mensalidade:** cada plano inclui uma franquia de mensagens (atendimento e marketing); o excedente é repassado de forma transparente. Valores da franquia: **a definir** em `docs/precificacao-e-protecao.md`.
+- ⚠️ O número conectado passa a ser atendido pelo bot. Confirmar na Etapa 4 se o modo de **coexistência** (mesmo número no app do celular e na API) já vale no Brasil.
+- Dev local: túnel grátis (Cloudflare Tunnel) para o webhook da Meta.
 
 ---
 
@@ -270,7 +281,7 @@ Core sem nenhum termo de ramo (com teste) · data de hoje e dias fechados no pro
 
 ### Próximas etapas
 3. **Dave completo:** horários e durações reais, resumo para confirmação, validação do JSON, não gerar duas vezes, usar as "dificuldades".
-4. **WhatsApp real:** instância por negócio, código de pareamento, roteamento pela instância, webhook v2.
+4. **WhatsApp real, só oficial:** Cloud API da Meta, cadastro do número guiado pelo Dave, roteamento pelo número que recebeu, webhook oficial, modelos de mensagem aprovados, franquia de mensagens no plano.
 5. **Cobrança:** avisos antes do fim do trial, planos por complexidade e cotas de mensagens, link de pagamento, webhook de pagamento com assinatura, pausa e reativação automáticas, edição do bot pelo dono, lembretes de 24h.
 6. **Site + no ar 24/7:** site (formulário + chat com o Dave + conexão do número + painel), motor em servidor grátis.
 
@@ -282,3 +293,27 @@ Core sem nenhum termo de ramo (com teste) · data de hoje e dias fechados no pro
 - Mesmo com bom modelo, manter o validador: é código, não confiança.
 - Temperatura baixa (0.3 conversa, 0.1 extração) deixa o bot mais obediente.
 - Testes com IA simulada pegam bugs de lógica em segundos. Testes com a IA real medem alucinação. Os dois são necessários.
+
+---
+
+## 12. Visão: o Dave como central de serviços da T.I.Sunami
+
+**Ideia do Erling (01/12/2026):** o Dave deixa de ser só o criador de chatbots e vira o **concierge de todos os produtos de IA da T.I.Sunami**. O dono conversa com ele e pede o que precisa:
+- "Dave, cria um assistente de WhatsApp para minha clínica." → produto **BotAí** (já existe).
+- "Dave, me ajuda a criar um e-mail marketing e enviar para toda a minha lista (25, 30, 100 mil contatos)." → produto **E-mail em massa** (a construir).
+- Próximos: reativação de clientes (WhatsApp oficial + e-mail), avaliações do Google, relatório de insights, orçamentos (ver `reports/`, pesquisa de mercado de 01/12/2026, fora do Git).
+
+**Arquitetura:** o Dave é a **camada de conversa**; cada produto é um **motor** com a mesma receita que já funciona no onboarding:
+1. o Dave entende o pedido e escolhe o motor;
+2. o motor tem sua **ficha** (o que precisa saber) e **planejador** (o código decide o que perguntar; a IA entende e escreve);
+3. validação no código (nada de inventar);
+4. **resumo + confirmação explícita** do dono antes de qualquer ação irreversível (ex.: "enviar para 32.418 contatos?");
+5. o motor executa, mede e reporta.
+
+### Produto: e-mail marketing em massa (desenho inicial)
+- **Entrada:** o dono conversa sobre o assunto e o Dave escreve o e-mail (com a voz da marca), ou o dono envia o HTML pronto.
+- **Lista:** planilha CSV (mesmo leitor/revisor do catálogo): remove duplicados e inválidos, pergunta a **origem da lista** (lista comprada é proibida pela LGPD e destrói a entregabilidade).
+- **Envio:** Amazon SES (~US$ 0,10 por mil e-mails; 100 mil ≈ US$ 10) com gerenciamento próprio ou Listmonk (open source).
+- **Obrigatório:** domínio do cliente autenticado (SPF, DKIM, DMARC, que o Dave guia), link de descadastro em um clique, lista de supressão (descadastros, bounces, reclamações), **aquecimento**: domínio novo não envia 100 mil no primeiro dia; o volume sobe em dias.
+- **Antes de enviar:** e-mail de teste para o dono + resumo (assunto, nº de contatos válidos, horário) + confirmação explícita.
+- **Depois:** relatório de entregas, aberturas, cliques, descadastros e reclamações.
