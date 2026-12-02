@@ -9,11 +9,13 @@
     "scripts": {
         "dev": "node --watch src/server.js",
         "start": "node src/server.js",
+        "monitor": "node scripts/monitor.js",
         "test:chat": "node test-chat.js",
         "test:multi": "node test-multi-client.js",
         "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\""
     },
     "dependencies": {
+        "@anthropic-ai/sdk": "^1.16.0",
         "@fastify/cors": "^9.0.1",
         "axios": "^1.6.5",
         "dotenv": "^16.3.1",

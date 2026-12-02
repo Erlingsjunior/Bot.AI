@@ -1,11 +1,71 @@
 import OpenAI from "openai";
 import "dotenv/config";
 import { llmQueue, fitToContext, isContextError, QueueFullError, QUEUE_LIMITS } from "./llm-queue.js";
+import { claudeAvailable, claudeChat, CLAUDE_MODEL } from "./llm-claude.js";
+
+/**
+ * Ordem de tentativa dos modelos (LLM_ORDER no .env):
+ *   local  = LM Studio na máquina (grátis)
+ *   nvidia = reserva gratuita na nuvem (LLM_FALLBACK_*)
+ *   claude = API da Anthropic (ANTHROPIC_API_KEY), a última rede de segurança
+ * Ex.: LLM_ORDER=claude usa só o Claude (máquina desligada).
+ */
+const ORDER = (process.env.LLM_ORDER || "local,nvidia,claude")
+    .split(",")
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
 
 const client = new OpenAI({
     baseURL: process.env.LM_STUDIO_URL,
     apiKey: process.env.LM_STUDIO_KEY || "lm-studio", // outro servidor compatível (ex.: comparar modelos)
+    // se a máquina estiver lenta ou desligada, desiste rápido e passa para a reserva
+    maxRetries: 0,
 });
+
+/**
+ * Chamada ao modelo local com corte rápido:
+ * se não começar a responder em LLM_LOCAL_FIRST_TOKEN_MS (padrão 2 s),
+ * desiste e a cadeia passa para a reserva. Depois que começou, tem até
+ * LLM_LOCAL_TIMEOUT_MS (padrão 20 s) para terminar.
+ */
+const LOCAL_FIRST_TOKEN_MS = Number(process.env.LLM_LOCAL_FIRST_TOKEN_MS || 2000);
+const LOCAL_TOTAL_MS = Number(process.env.LLM_LOCAL_TIMEOUT_MS || 20000);
+async function localStream(params) {
+    const controller = new AbortController();
+    let started = false;
+    const firstTimer = setTimeout(() => {
+        if (!started) controller.abort(new Error(`modelo local não começou a responder em ${LOCAL_FIRST_TOKEN_MS} ms`));
+    }, LOCAL_FIRST_TOKEN_MS);
+    const totalTimer = setTimeout(
+        () => controller.abort(new Error(`modelo local passou de ${LOCAL_TOTAL_MS} ms`)),
+        LOCAL_TOTAL_MS
+    );
+    try {
+        const stream = await client.chat.completions.create(
+            { ...params, stream: true, stream_options: { include_usage: true } },
+            { signal: controller.signal }
+        );
+        let content = "";
+        let finish = null;
+        let usage = null;
+        for await (const chunk of stream) {
+            const d = chunk.choices?.[0]?.delta || {};
+            if (d.content || d.reasoning_content) started = true; // o modelo está vivo
+            if (d.content) content += d.content;
+            if (chunk.choices?.[0]?.finish_reason) finish = chunk.choices[0].finish_reason;
+            if (chunk.usage) usage = chunk.usage;
+        }
+        // o corte pode encerrar o stream sem erro: resposta vazia NUNCA conta como sucesso
+        if (controller.signal.aborted) throw controller.signal.reason || new Error("modelo local interrompido");
+        if (!content.trim()) throw new Error("modelo local devolveu resposta vazia");
+        return { choices: [{ message: { content }, finish_reason: finish }], usage: usage || {} };
+    } catch (error) {
+        throw controller.signal.aborted && controller.signal.reason ? controller.signal.reason : error;
+    } finally {
+        clearTimeout(firstTimer);
+        clearTimeout(totalTimer);
+    }
+}
 
 /**
  * Reserva na nuvem (opcional): qualquer API compatível com OpenAI.
@@ -15,7 +75,12 @@ const client = new OpenAI({
 const fallback =
     process.env.LLM_FALLBACK_URL && process.env.LLM_FALLBACK_KEY && process.env.LLM_FALLBACK_MODEL
         ? {
-              client: new OpenAI({ baseURL: process.env.LLM_FALLBACK_URL, apiKey: process.env.LLM_FALLBACK_KEY }),
+              client: new OpenAI({
+                  baseURL: process.env.LLM_FALLBACK_URL,
+                  apiKey: process.env.LLM_FALLBACK_KEY,
+                  timeout: Number(process.env.LLM_FALLBACK_TIMEOUT_MS || 20000),
+                  maxRetries: 0, // 429 da NVIDIA: não insiste, passa para o próximo
+              }),
               model: process.env.LLM_FALLBACK_MODEL,
           }
         : null;
@@ -55,43 +120,78 @@ export class LLMService {
                 stream: false,
             };
 
-            // Fila: espera a vez em vez de sobrecarregar o modelo local
-            const completion = await llmQueue.run(async () => {
-                try {
-                    return await client.chat.completions.create({
-                        ...request,
-                        model: this.model,
-                        ...(reasoning ? { reasoning_effort: reasoning } : {}),
-                    });
-                } catch (error) {
-                    // Contexto estourou mesmo assim: tenta de novo com metade do espaço
-                    if (isContextError(error)) {
-                        const menor = fitToContext(messages, maxTokens, Math.floor(QUEUE_LIMITS.contextPerSlot * 0.6));
-                        console.warn(`⚠️  Contexto estourou; nova tentativa com ${menor.messages.length} mensagens`);
+            const fallbackReasoning = process.env.LLM_FALLBACK_REASONING || "low";
+            const tentativas = {
+                // Fila: espera a vez em vez de sobrecarregar o modelo local
+                local: () =>
+                    llmQueue.run(async () => {
                         try {
-                            return await client.chat.completions.create({
+                            return await localStream({
+                                ...request,
+                                model: this.model,
+                                ...(reasoning ? { reasoning_effort: reasoning } : {}),
+                            });
+                        } catch (error) {
+                            if (!isContextError(error)) throw error;
+                            // Contexto estourou mesmo assim: tenta de novo com metade do espaço
+                            const menor = fitToContext(messages, maxTokens, Math.floor(QUEUE_LIMITS.contextPerSlot * 0.6));
+                            console.warn(`⚠️  Contexto estourou; nova tentativa com ${menor.messages.length} mensagens`);
+                            return await localStream({
                                 ...request,
                                 messages: menor.messages,
                                 model: this.model,
                                 ...(reasoning ? { reasoning_effort: reasoning } : {}),
                             });
-                        } catch (again) {
-                            if (!fallback) throw again;
-                            error = again;
                         }
-                    }
-                    if (!fallback) throw error;
-                    const fallbackReasoning = process.env.LLM_FALLBACK_REASONING || "low";
-                    console.warn(`⚠️  Modelo local não respondeu (${error.message}). Usando a reserva: ${fallback.model}`);
-                    return await fallback.client.chat.completions.create({
-                        ...request,
-                        model: fallback.model,
-                        // o raciocínio da reserva também consome tokens: dá folga
-                        max_tokens: (options.maxTokens || 600) + (fallbackReasoning !== "none" ? 2000 : 0),
-                        reasoning_effort: fallbackReasoning,
-                    });
+                    }),
+                nvidia: fallback
+                    ? () =>
+                          fallback.client.chat.completions.create({
+                              ...request,
+                              model: fallback.model,
+                              // o raciocínio da reserva também consome tokens: dá folga
+                              max_tokens: (options.maxTokens || 600) + (fallbackReasoning !== "none" ? 2000 : 0),
+                              reasoning_effort: fallbackReasoning,
+                          })
+                    : null,
+                claude: claudeAvailable()
+                    ? async () => {
+                          const r = await claudeChat(fitted.messages, {
+                              maxTokens: options.maxTokens || 600,
+                              reasoningEffort: reasoning,
+                          });
+                          return {
+                              choices: [{ message: { content: r.content }, finish_reason: r.finishReason }],
+                              usage: {
+                                  prompt_tokens: r.promptTokens,
+                                  completion_tokens: r.completionTokens,
+                                  total_tokens: r.promptTokens + r.completionTokens,
+                                  cached_tokens: r.cachedTokens,
+                              },
+                          };
+                      }
+                    : null,
+            };
+            const nomes = { local: this.model, nvidia: fallback?.model, claude: CLAUDE_MODEL };
+
+            let completion = null;
+            let provider = null;
+            let lastError = null;
+            for (const nome of ORDER) {
+                const tentar = tentativas[nome];
+                if (!tentar) continue;
+                try {
+                    completion = await tentar();
+                    provider = nome;
+                    break;
+                } catch (error) {
+                    lastError = error;
+                    // fila lotada é proteção da máquina local: tenta a nuvem mesmo assim
+                    console.warn(`⚠️  ${nome} (${nomes[nome]}) falhou: ${error.message}`);
                 }
-            });
+            }
+            if (!completion) throw lastError || new Error("Nenhum modelo configurado (LLM_ORDER)");
+            if (provider !== ORDER[0]) console.log(`↪️  Respondido pela reserva: ${provider} (${nomes[provider]})`);
 
             const response = (completion.choices[0].message.content || "")
                 .replace(/<think>[\s\S]*?<\/think>/gi, "")
@@ -100,14 +200,16 @@ export class LLMService {
             const tokens = usage.total_tokens || 0;
             const timeMs = Date.now() - startTime;
 
-            console.log(`✅ Resposta recebida (${tokens} tokens, ${timeMs}ms)`);
+            console.log(`✅ Resposta recebida via ${provider} (${tokens} tokens, ${timeMs}ms)`);
 
             return {
                 content: response,
                 tokens,
                 promptTokens: usage.prompt_tokens || 0,
                 completionTokens: usage.completion_tokens || 0,
+                cachedTokens: usage.cached_tokens || 0,
                 timeMs,
+                provider,
                 finishReason: completion.choices[0].finish_reason,
             };
         } catch (error) {

@@ -266,7 +266,7 @@ export function fieldPlan(sheet, channel = "site") {
         },
         {
             key: "avisos",
-            done: onlyDigits(sheet.aviso_telefone).length >= 10,
+            done: onlyDigits(sheet.aviso_telefone).length >= 10 || !!sheet.skipped.avisos,
             goal: "Perguntar para qual WhatsApp (com DDD) enviar os avisos quando um cliente pedir para falar com uma pessoa (pode ser o número pessoal dele).",
             fallback: "Quando um cliente pedir para falar com uma pessoa, para qual WhatsApp (com DDD) eu mando o aviso? Pode ser o seu pessoal.",
         },

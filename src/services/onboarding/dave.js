@@ -249,6 +249,14 @@ Já passei seu contato para a equipe e alguém te chama em breve. Enquanto isso,
                 if (!REQUIRED_STEPS.test(step.key)) {
                     console.warn(`↪️  Pulando "${step.key}" após 3 tentativas`);
                     session.sheet.skipped[step.key] = true;
+                    // segurança: se o plano não aceitar o "pular", não entra em recursão infinita
+                    if (nextStep(session.sheet, session.channel).key === step.key) {
+                        console.error(`❌ "${step.key}" não pode ser pulado; indo para o resumo`);
+                        session.stage = "resumo";
+                        return `Perfeito, tenho tudo o que preciso! ✅
+
+${buildSummary(session.sheet)}`;
+                    }
                     return this.advance(session, { isFirst, understood });
                 }
                 step = { ...step, goal: `${step.goal} Dê um EXEMPLO de resposta para facilitar (ex.: "${EXAMPLES[step.key] || "responda em uma frase curta"}").` };

@@ -1,6 +1,9 @@
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import "dotenv/config";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import { MessageController } from "./controllers/message.js";
 import { OnboardingController } from "./controllers/onboarding.js";
 import { getDatabase } from "./services/database.js";
@@ -350,6 +353,14 @@ fastify.post("/webhook/whatsapp", async (request, reply) => {
  * Mesmo atendimento do WhatsApp (validador, anti-abuso, cards), com a
  * resposta voltando aqui. Só para negócios com `web.enabled` na config.
  */
+// Diário do chat web (data/ fica fora do Git): o "npm run monitor" mostra ao vivo.
+const DIARIO_CHAT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "data", "chat-ao-vivo.jsonl");
+function registraConversa(item) {
+    fs.promises
+        .appendFile(DIARIO_CHAT, JSON.stringify({ quando: new Date().toISOString(), ...item }) + "\n")
+        .catch((e) => console.warn("⚠️  diário do chat:", e.message));
+}
+
 fastify.post("/api/web-chat", async (request, reply) => {
     const { clientId, sessionId, text } = request.body || {};
     if (!clientId || !text || !/^[a-zA-Z0-9-]{8,64}$/.test(String(sessionId || ""))) {
@@ -363,6 +374,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
 
     const replies = [];
     const actions = [];
+    const inicio = Date.now();
     await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
         send: async (_phone, message, meta) => {
             replies.push(message);
@@ -371,6 +383,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
             return { success: true };
         },
     });
+    registraConversa({ bot: clientId, sessao: sessionId.slice(-6), pergunta: String(text).slice(0, 1000), respostas: replies, ms: Date.now() - inicio });
     return {
         replies,
         actions,
@@ -563,6 +576,50 @@ fastify.get("/health", async (request, reply) => {
  * GET /
  * Página inicial
  */
+// ==========================================
+// CHAT EMBUTÍVEL (iframe + widget de uma linha)
+// ==========================================
+
+const WEB_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "web");
+const webFile = (nome) => fs.readFileSync(path.join(WEB_DIR, nome), "utf8");
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+// JSON seguro dentro de <script>
+const jsonScript = (v) => JSON.stringify(v).replace(/</g, "\u003c");
+
+/** Página de chat de um bot: é o que abre dentro do iframe no site do cliente */
+fastify.get("/chat/:clientId", async (request, reply) => {
+    const { clientId } = request.params;
+    if (!/^[a-zA-Z0-9-]{2,64}$/.test(clientId)) return reply.code(404).send("Bot não encontrado");
+    const builder = await messageController.ensureClientLoaded(clientId);
+    const config = builder.getConfig();
+    if (config.id !== clientId || !config.web?.enabled) return reply.code(404).send("Chat web não habilitado para este bot");
+    const cor = /^#[0-9a-f]{3,8}$/i.test(request.query.cor || "") ? request.query.cor : config.web?.cor || "#0A7C8C";
+    const nome = config.ai?.name || "Assistente";
+    const html = webFile("chat.html")
+        .replaceAll("{{BOT_NOME}}", escHtml(nome))
+        .replaceAll("{{EMPRESA}}", escHtml(config.business?.name || ""))
+        .replaceAll("{{INICIAL}}", escHtml(nome.charAt(0).toUpperCase()))
+        .replaceAll("{{COR}}", cor)
+        .replaceAll("{{BOT_ID_JSON}}", jsonScript(clientId))
+        .replaceAll("{{SAUDACAO_JSON}}", jsonScript(config.ai?.greeting || `Oi! Sou ${nome}. Como posso ajudar?`));
+    return reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store").send(html);
+});
+
+/** Script de uma linha que o cliente cola no site */
+fastify.get("/widget.js", async (request, reply) =>
+    reply.type("application/javascript; charset=utf-8").header("Cache-Control", "no-cache").send(webFile("widget.js"))
+);
+
+/** Página de teste: simula o site de um cliente usando o widget (desligue com WIDGET_DEMO=off) */
+fastify.get("/demo", async (request, reply) => {
+    if (process.env.WIDGET_DEMO === "off") return reply.code(404).send();
+    const bot = /^[a-zA-Z0-9-]{2,64}$/.test(request.query.bot || "") ? request.query.bot : "tisunami";
+    const origem = `${request.protocol}://${request.headers.host}`;
+    return reply
+        .type("text/html; charset=utf-8")
+        .send(webFile("demo.html").replaceAll("{{BOT}}", bot).replaceAll("{{ORIGEM}}", escHtml(origem)));
+});
+
 fastify.get("/", async (request, reply) => {
     return {
         name: "BotAi - Sistema de Agendamento",

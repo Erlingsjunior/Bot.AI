@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{BOT_NOME}} · {{EMPRESA}}</title>
+<style>
+  :root { --cor: {{COR}}; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: #F4F6F9; }
+  .app { display: flex; flex-direction: column; height: 100%; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--cor); color: #fff; }
+  .avatar { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-weight: 700; }
+  header strong { display: block; font-size: 15px; }
+  header span { font-size: 12px; opacity: .85; }
+  #msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .m { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
+  .bot { align-self: flex-start; background: #fff; color: #1F2D3D; border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  .eu { align-self: flex-end; background: var(--cor); color: #fff; border-bottom-right-radius: 4px; }
+  .aviso { align-self: center; font-size: 12px; color: #6B7A89; text-align: center; }
+  .bot a { color: var(--cor); }
+  .acao { align-self: flex-start; display: inline-block; padding: 8px 14px; border-radius: 18px; border: 1px solid var(--cor); color: var(--cor); background: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
+  .digitando { align-self: flex-start; background: #fff; padding: 10px 14px; border-radius: 14px; }
+  .digitando i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: #9AA7B4; animation: pula 1s infinite; }
+  .digitando i:nth-child(2) { animation-delay: .15s; } .digitando i:nth-child(3) { animation-delay: .3s; }
+  @keyframes pula { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
+  form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #E3E8EE; }
+  textarea { flex: 1; resize: none; border: 1px solid #D5DEE6; border-radius: 18px; padding: 9px 14px; font: inherit; font-size: 14px; max-height: 110px; outline: none; }
+  textarea:focus { border-color: var(--cor); }
+  button { border: 0; border-radius: 50%; width: 40px; height: 40px; background: var(--cor); color: #fff; font-size: 18px; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  .rodape { text-align: center; font-size: 10px; color: #9AA7B4; padding: 0 0 6px; background: #fff; }
+  .rodape a { color: inherit; }
+  #fechar { display: none; margin-left: auto; width: 34px; height: 34px; background: rgba(255,255,255,.15); font-size: 0; }
+  #fechar:hover { background: rgba(255,255,255,.28); }
+  #fechar svg { width: 16px; height: 16px; }
+  .widget #fechar { display: grid; place-items: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="avatar">{{INICIAL}}</div>
+    <div><strong>{{BOT_NOME}}</strong><span>{{EMPRESA}} · online</span></div>
+    <button id="fechar" type="button" aria-label="Fechar o chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+  </header>
+  <div id="msgs" aria-live="polite"></div>
+  <form id="f">
+    <textarea id="t" rows="1" maxlength="1000" placeholder="Escreva sua mensagem..." aria-label="Mensagem"></textarea>
+    <button id="b" type="submit" aria-label="Enviar">➤</button>
+  </form>
+  <div class="rodape">feito com <a href="https://tisunami.com/botai" target="_blank" rel="noopener">BotAí</a></div>
+</div>
+<script>
+(() => {
+  const BOT = {{BOT_ID_JSON}};
+  // dentro do balão do widget: mostra o "X" que pede ao site para fechar
+  if (new URLSearchParams(location.search).get("widget") === "1" && window.parent !== window) {
+    document.body.classList.add("widget");
+    document.getElementById("fechar").addEventListener("click", () => window.parent.postMessage("botai:fechar", "*"));
+  }
+  const SAUDACAO = {{SAUDACAO_JSON}};
+  // "canal" separa conversas do mesmo bot na mesma página (ex.: balão e iframe fixo)
+  const canal = (new URLSearchParams(location.search).get("canal") || "").replace(/[^a-z0-9]/gi, "").slice(0, 16);
+  const chave = "botai-sessao-" + BOT + (canal ? "-" + canal : "");
+  let sessao = localStorage.getItem(chave);
+  if (!sessao) {
+    const a = new Uint8Array(12); crypto.getRandomValues(a);
+    sessao = Array.from(a, (x) => x.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem(chave, sessao);
+  }
+  const msgs = document.getElementById("msgs");
+  const form = document.getElementById("f");
+  const t = document.getElementById("t");
+  const b = document.getElementById("b");
+
+  const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const formata = (s) => esc(s)
+    .replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
+    .replace(/\b(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|\s)((?:www\.)?tisunami\.com\/[^\s<]*)/g, '$1<a href="https://$2" target="_blank" rel="noopener">$2</a>');
+  const rola = () => { msgs.scrollTop = msgs.scrollHeight; };
+  function fala(texto, quem) {
+    const d = document.createElement("div");
+    d.className = "m " + quem;
+    d.innerHTML = quem === "bot" ? formata(texto) : esc(texto);
+    msgs.appendChild(d); rola();
+  }
+  function aviso(texto) { const d = document.createElement("div"); d.className = "aviso"; d.textContent = texto; msgs.appendChild(d); rola(); }
+  function acao(a) {
+    if (!a || !a.href) return;
+    const el = document.createElement("a");
+    el.className = "acao"; el.target = "_blank"; el.rel = "noopener";
+    el.href = /^https?:/.test(a.href) ? a.href : "https://tisunami.com" + a.href;
+    el.textContent = a.label || "Abrir";
+    msgs.appendChild(el); rola();
+  }
+
+  fala(SAUDACAO, "bot");
+
+  async function envia(texto) {
+    fala(texto, "eu");
+    b.disabled = true;
+    const dig = document.createElement("div");
+    dig.className = "digitando"; dig.innerHTML = "<i></i><i></i><i></i>";
+    msgs.appendChild(dig); rola();
+    try {
+      const r = await fetch("/api/web-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId: BOT, sessionId: sessao, text: texto }),
+      });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const data = await r.json();
+      dig.remove();
+      (data.replies || []).forEach((x) => fala(x, "bot"));
+      (data.actions || []).forEach(acao);
+      if (data.humanTakeover) aviso("Uma pessoa da equipe vai continuar o atendimento por aqui.");
+    } catch (e) {
+      dig.remove();
+      aviso("Não consegui enviar agora. Tente de novo em instantes.");
+    } finally {
+      b.disabled = false; t.focus();
+    }
+  }
+
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const texto = t.value.trim();
+    if (!texto || b.disabled) return;
+    t.value = ""; t.style.height = "";
+    envia(texto);
+  });
+  t.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+  t.addEventListener("input", () => { t.style.height = ""; t.style.height = Math.min(t.scrollHeight, 110) + "px"; });
+})();
+</script>
+</body>
+</html>
