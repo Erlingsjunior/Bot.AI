@@ -204,6 +204,7 @@ export class MessageController {
                     reply.sugestoes = result.status === "booked" ? ["Obrigado!", "Quero saber mais"] : [];
                     // reserva feita = comemora; horário ocupado = explica as opções
                     reply.expressao = result.status === "booked" ? "feliz" : "explicando";
+                    reply.expressoes = null;
                 }
             }
 
@@ -212,7 +213,7 @@ export class MessageController {
                 phone,
                 conversation.slice(-LIMITS.storedMessages)
             );
-            await send(phone, aiResponse, { sugestoes: reply.sugestoes || [], reacao: reply.reacao || null, expressao: reply.expressao || null });
+            await send(phone, aiResponse, { sugestoes: reply.sugestoes || [], reacao: reply.reacao || null, expressao: reply.expressao || null, expressoes: reply.expressoes || null });
 
             console.log("✅ Mensagem processada com sucesso!\n");
         } catch (error) {
@@ -305,7 +306,7 @@ export class MessageController {
             }
             if (result.ok) {
                 console.log(`✅ IA respondeu (tentativa ${attempt})`);
-                return { text: result.text, outOfScope: result.outOfScope, route: result.route, sugestoes: result.sugestoes, reacao: result.reacao, expressao: result.expressao, usage };
+                return { text: result.text, outOfScope: result.outOfScope, route: result.route, sugestoes: result.sugestoes, reacao: result.reacao, expressao: result.expressao, expressoes: result.expressoes, usage };
             }
 
             console.warn(

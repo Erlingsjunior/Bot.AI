@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseDecision, limpaExpressao, EXPRESSOES } from "../src/services/decision.js";
+import { parseDecision, limpaExpressao, limpaExpressoes, EXPRESSOES } from "../src/services/decision.js";
 import { AVATARES, ARQUIVOS_DE_AVATAR, avatarDoNegocio } from "../src/config/avatares.js";
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "web", "avatares");
@@ -41,4 +41,28 @@ test("o negócio escolhe o personagem no JSON; sem escolha, sem rosto", () => {
     assert.match(m.foto, /^\/avatares\/marina\.jpg\?v=\w+$/);
     assert.match(m.videos.oi[0], /^\/avatares\/marina-oi\.mp4\?v=\w+$/);
     assert.ok(m.videos.rindo.length >= 2, "várias risadas para sortear");
+});
+
+test("duas emoções em ordem: a janela engata uma na outra (no máximo 2, sem repetir)", () => {
+    const d = parseDecision(JSON.stringify({ acao: "responder", destino: null, resposta: "Haha! Funciona assim...", expressao: ["rindo", "explicando"] }));
+    assert.equal(d.expressao, "rindo");
+    assert.deepEqual(d.expressoes, ["rindo", "explicando"]);
+    assert.deepEqual(limpaExpressoes(["feliz", "feliz", "dançando", "oi", "tchau"]), ["feliz", "oi"]);
+    assert.deepEqual(limpaExpressoes("curiosa"), ["curiosa"]);
+    assert.deepEqual(limpaExpressoes(null, "😂"), ["rindo"]);
+    assert.deepEqual(limpaExpressoes([]), []);
+    // uma só: nada de lista extra na resposta
+    assert.equal(parseDecision(JSON.stringify({ acao: "responder", resposta: "Oi", expressao: "oi" })).expressoes, undefined);
+});
+
+test("regra de todo rosto: troca sem tranco (pré-carga, esmaecimento antes do fim, aceno sem recomeçar)", () => {
+    const web = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "web");
+    const chat = fs.readFileSync(path.join(web, "chat.html"), "utf8");
+    assert.match(chat, /URL\.createObjectURL/, "o próximo trecho já vem baixado");
+    assert.match(chat, /ANTES_DO_FIM/, "troca começa antes do último quadro");
+    assert.match(chat, /\.rosto video\.saindo/, "o velho fica por baixo até ser coberto");
+    assert.doesNotMatch(chat, /\.loop\s*=/, "nada de loop nativo (dá tranco na volta)");
+    const widget = fs.readFileSync(path.join(web, "widget.js"), "utf8");
+    assert.match(widget, /v\.preload = "auto"/, "o aceno do balão já vem carregado");
+    assert.match(widget, /if \(tocando \|\|/, "passar o mouse no meio não recomeça o aceno");
 });

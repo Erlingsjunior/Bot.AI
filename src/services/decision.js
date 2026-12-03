@@ -115,7 +115,11 @@ export function parseDecision(raw, config = {}) {
     // um jeito OU outro: com opções dentro da frase, sem botões embaixo (nada repetido)
     const sugestoes = opcoesNoTexto(resposta).length ? [] : limpaSugestoes(data.sugestoes, semMarcas(resposta));
     const reacao = limpaReacao(data.reacao);
-    return { acao, destino, resposta, formato, sugestoes, reacao, expressao: limpaExpressao(data.expressao, reacao) };
+    const expressoes = limpaExpressoes(data.expressao ?? data.expressoes, reacao);
+    const decisao = { acao, destino, resposta, formato, sugestoes, reacao, expressao: expressoes[0] || null };
+    // duas emoções em ordem (ex.: ri e depois explica): a janela engata uma na outra
+    if (expressoes.length > 1) decisao.expressoes = expressoes;
+    return decisao;
 }
 
 /**
@@ -131,6 +135,18 @@ export function limpaExpressao(v, reacao = null) {
     const e = norm(v);
     if (EXPRESSOES.includes(e)) return e;
     return EXPRESSAO_DA_REACAO[reacao] || null;
+}
+
+/**
+ * Uma ou DUAS emoções em ordem ("rindo" ou ["rindo", "explicando"]).
+ * Mais que duas viraria um pisca-pisca: fica nas duas primeiras válidas, sem repetir.
+ */
+export function limpaExpressoes(v, reacao = null) {
+    const lista = (Array.isArray(v) ? v : [v]).map((x) => norm(x)).filter((x) => EXPRESSOES.includes(x));
+    const unicas = [...new Set(lista)].slice(0, 2);
+    if (unicas.length) return unicas;
+    const daReacao = limpaExpressao(null, reacao);
+    return daReacao ? [daReacao] : [];
 }
 
 /** Reações permitidas (as mesmas do WhatsApp, mais algumas de atendimento) */

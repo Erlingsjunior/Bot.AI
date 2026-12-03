@@ -61,6 +61,14 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
 14. **Arquivos completos.** Alteração grande = arquivo inteiro reescrito, não trechos soltos.
 15. **Terminal: Git Bash no Windows.** Comandos em sintaxe Git Bash (`/c/Users/...`).
 16. **Respostas em português.**
+17. **Rosto animado sem tranco (todo chatbot com personagem, de 03/12/2026 em diante).** Animação nunca trava, pisca vazio ou recomeça no meio:
+    - **Dupla embreagem:** o próximo trecho de cada emoção já fica sorteado e **baixado na memória** antes de ser pedido; dois `<video>` (um na tela, um na reserva).
+    - **Troca por esmaecimento rápido (~0,22 s):** o novo entra **por cima**; o velho fica inteiro embaixo até ser coberto (nunca aparece a foto no meio de uma troca).
+    - **A troca começa antes do último quadro** (nada de imagem congelada no fim); nada de `loop` nativo: "repetir" é engatar outro trecho da mesma emoção.
+    - **A IA pode mandar até 2 emoções em ordem** (`"expressao": ["rindo", "explicando"]`): a segunda engata na primeira.
+    - **Balão fechado:** o aceno vem pré-carregado, não recomeça se o mouse passa no meio e some esmaecendo antes do fim.
+    - **Tamanho acompanha a tela:** balão e janela crescem em monitor grande (e o chat do iframe amplia junto, na mesma escala).
+    - Detalhes, e o passo a passo para transformar vídeos novos em rostos: `docs/ROSTOS-ANIMADOS.md`. Teste: `tests/rosto-animado.test.js`.
 
 ---
 

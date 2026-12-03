@@ -128,8 +128,10 @@
   .com-rosto .rosto { display: block; }
   .com-rosto header .avatar { display: none; }
   .rosto img, .rosto video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-  .rosto video { opacity: 0; transition: opacity .35s ease; }
-  .rosto video.ativo { opacity: 1; }
+  /* troca sem tranco: o novo entra POR CIMA esmaecendo; o velho fica inteiro por baixo até ser coberto */
+  .rosto video { opacity: 0; z-index: 0; transition: opacity .22s ease-out; }
+  .rosto video.ativo { opacity: 1; z-index: 2; }
+  .rosto video.saindo { opacity: 1; z-index: 1; transition: none; }
   @media (max-height: 520px) { .rosto { width: 64px; height: 64px; } }
   #fechar { display: none; margin-left: auto; width: 34px; height: 34px; background: rgba(255,255,255,.15); color: inherit; font-size: 0; }
   .tema-vidro #fechar { background: transparent; color: var(--suave); }
@@ -165,7 +167,11 @@
     document.getElementById("fechar").addEventListener("click", () => window.parent.postMessage("botai:fechar", "*"));
     // o widget avisa se o chat está em tela cheia (celular): só aí o "X" de cima aparece
     window.addEventListener("message", (e) => {
-      if (e.source === window.parent && e.data && e.data.botai === "tela") document.body.classList.toggle("tela-cheia", !!e.data.cheia);
+      if (e.source !== window.parent || !e.data || e.data.botai !== "tela") return;
+      document.body.classList.toggle("tela-cheia", !!e.data.cheia);
+      // monitor grande: o widget ampliou a janela; o chat inteiro amplia na mesma proporção
+      const z = Number(e.data.escala);
+      document.body.style.zoom = z > 1 && z <= 1.5 ? String(z) : "";
     });
   }
   const SAUDACAO = {{SAUDACAO_JSON}};
@@ -237,57 +243,157 @@
   }
 
   /*
-   * ROSTO ANIMADO: a foto fica parada embaixo; cada situação toca um vídeo por
-   * cima, com troca suave entre dois <video> (um some enquanto o outro aparece).
-   *   oi, tchau, rindo, feliz, tímida, piscadinha, curiosa, concordando, explicando,
-   *   anotando → tocam uma vez (a IA escolhe; cada uma tem vários trechos, sorteados)
-   *   pensando / escrevendo → repetem enquanto a resposta não chega
+   * ROSTO ANIMADO, com "dupla embreagem" (regra de todo chatbot do BotAí,
+   * ver docs/ROSTOS-ANIMADOS.md):
+   *   - a foto fica parada embaixo; os vídeos tocam por cima, em dois <video>:
+   *     um NA TELA e um NA RESERVA;
+   *   - o PRÓXIMO trecho de cada emoção já vem sorteado e baixado (blob na
+   *     memória): quando a troca chega, ele está pronto, nada espera a rede;
+   *   - a troca começa um pouco ANTES do fim do trecho atual: o novo entra por
+   *     cima esmaecendo rápido (.22s) e o velho só sai depois de coberto. Nunca
+   *     aparece quadro congelado, tela vazia ou pulo;
+   *   - várias emoções seguidas (a IA pode mandar duas: ["rindo","explicando"])
+   *     entram numa fila e encaixam uma na outra;
+   *   - pensando/escrevendo "repetem" trocando de trecho, sem o tranco do loop.
    * Quem pede menos movimento no sistema vê só a foto.
    */
   const AVATAR = {{AVATAR_JSON}};
   const rosto = (() => {
-    if (!AVATAR) return { mostra() {}, para() {} };
+    const nada = { mostra() {}, emSeguida() {}, sequencia() {}, para() {} };
+    if (!AVATAR) return nada;
     document.body.classList.add("com-rosto");
     const caixa = document.querySelector(".rosto");
     caixa.querySelector("img").src = AVATAR.foto;
-    const [v1, v2] = caixa.querySelectorAll("video");
-    const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let atual = v1, situacao = null;
-    function para() {
-      situacao = null;
-      [v1, v2].forEach((v) => v.classList.remove("ativo"));
-      setTimeout(() => { if (!situacao) [v1, v2].forEach((v) => v.pause()); }, 400);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return nada;
+    const FADE = 220;          // ms do esmaecimento
+    const ANTES_DO_FIM = 0.32; // s: começa a próxima antes do último quadro
+    let [naTela, reserva] = caixa.querySelectorAll("video");
+    let vez = 0;               // cada troca nova cancela as que ficaram no meio
+    let situacao = null, repete = false, fila = [], trocando = false;
+    let engatando = false;     // um trecho novo está a caminho: o vigia não mexe em nada
+
+    // 1) BAIXA ANTES: cada vídeo vira um blob na memória (são pequenos), uma vez só
+    const baixados = new Map();
+    function baixa(src) {
+      if (!baixados.has(src)) {
+        baixados.set(src, fetch(src).then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : src)).catch(() => src));
+      }
+      return baixados.get(src);
     }
-    // cada emoção tem vários trechos: sorteia um, sem repetir o último quando dá
-    let ultimo = null;
-    function sorteia(lista) {
+    // 2) SORTEIA ANTES: o próximo trecho de cada emoção já fica escolhido e baixando
+    const proximo = {};
+    function sorteia(s) {
+      const lista = AVATAR.videos[s];
       if (!Array.isArray(lista) || !lista.length) return null;
-      const opcoes = lista.length > 1 ? lista.filter((x) => x !== ultimo) : lista;
-      return (ultimo = opcoes[Math.floor(Math.random() * opcoes.length)]);
+      const opcoes = lista.length > 1 ? lista.filter((x) => x !== proximo[s]) : lista;
+      return opcoes[Math.floor(Math.random() * opcoes.length)];
     }
-    function mostra(s, repete = false) {
-      if (s === situacao && AVATAR.videos[s]) { atual.loop = repete; return; }
-      const src = sorteia(AVATAR.videos[s]);
-      if (!src || calmo) return para();
-      situacao = s;
-      const prox = atual === v1 ? v2 : v1;
-      prox.loop = repete;
-      prox.onended = () => { if (situacao === s) para(); };
-      if (!prox.src.endsWith(src)) prox.src = src;
-      prox.currentTime = 0;
-      prox.play().then(() => {
-        if (situacao !== s) return;
-        prox.classList.add("ativo");
-        const velho = atual; atual = prox;
-        if (velho !== prox) { velho.classList.remove("ativo"); setTimeout(() => velho.pause(), 400); }
-      }).catch(() => {});
+    function prepara(s) {
+      if (!(s in proximo) || proximo[s] === null) proximo[s] = sorteia(s);
+      if (proximo[s]) baixa(proximo[s]);
     }
-    return { mostra, para };
+    function pega(s) {
+      prepara(s);
+      const src = proximo[s];
+      proximo[s] = sorteia(s); // e já deixa o seguinte engatado
+      if (proximo[s]) baixa(proximo[s]);
+      return src;
+    }
+    // 3) O VÍDEO DA RESERVA SÓ ENTRA QUANDO JÁ TEM QUADRO PARA MOSTRAR
+    function pronto(v) {
+      if (v.readyState >= 3) return Promise.resolve();
+      return new Promise((ok) => {
+        const feito = () => { v.removeEventListener("canplay", feito); ok(); };
+        v.addEventListener("canplay", feito);
+        setTimeout(feito, 1200);
+      });
+    }
+
+    async function toca(s, emLoop) {
+      const minha = ++vez;
+      situacao = s; repete = emLoop; trocando = false; engatando = true;
+      const src = pega(s);
+      if (!src) { engatando = false; return apaga(); }
+      const url = await baixa(src);
+      if (minha !== vez) return;
+      const v = reserva;
+      v.classList.remove("ativo", "saindo");
+      if (v.dataset.src !== url) { v.src = url; v.dataset.src = url; }
+      v.currentTime = 0;
+      await pronto(v);
+      if (minha !== vez) return;
+      try { await v.play(); } catch { if (minha === vez) { engatando = false; apaga(); } return; }
+      if (minha !== vez) { v.pause(); return; }
+      // 4) A EMBREAGEM: o novo entra por cima, o velho fica inteiro embaixo até ser coberto
+      const velho = naTela;
+      velho.classList.remove("ativo");
+      velho.classList.add("saindo");
+      v.classList.add("ativo");
+      naTela = v; reserva = velho; engatando = false;
+      setTimeout(() => { if (reserva === velho) { velho.classList.remove("saindo"); velho.pause(); } }, FADE + 60);
+      // o que vem depois já começa a baixar enquanto este toca
+      if (fila[0]) prepara(fila[0].s); else if (emLoop) prepara(s);
+    }
+
+    // 5) PERTO DO FIM: engata o próximo (fila, ou outro trecho da mesma se repete) ou volta à foto
+    function vigia() {
+      const v = naTela;
+      if (!situacao || trocando || engatando || !v.duration || v.paused) return;
+      if (v.duration - v.currentTime > ANTES_DO_FIM + FADE / 1000) return;
+      engata();
+    }
+    function engata() {
+      trocando = true;
+      if (fila.length) { const n = fila.shift(); toca(n.s, n.repete); }
+      else if (repete) toca(situacao, true);
+      else apaga();
+    }
+    function laco() { vigia(); requestAnimationFrame(laco); }
+    requestAnimationFrame(laco);
+    // rede de segurança (aba em segundo plano não roda o laço): acabou e ninguém engatou → engata agora
+    caixa.querySelectorAll("video").forEach((v) => v.addEventListener("ended", () => { if (v === naTela && situacao && !trocando && !engatando) engata(); }));
+
+    function apaga() {
+      ++vez; situacao = null; fila = []; trocando = false; engatando = false;
+      const v = naTela;
+      v.classList.remove("ativo");
+      setTimeout(() => { if (!situacao) caixa.querySelectorAll("video").forEach((x) => { x.classList.remove("saindo"); x.pause(); }); }, FADE + 60);
+    }
+
+    /** troca AGORA (a resposta chegou), esmaecendo */
+    function mostra(s, emLoop = false) {
+      fila = [];
+      if (s === situacao && repete === emLoop && emLoop) return;
+      if (!AVATAR.videos[s]) return apaga();
+      toca(s, emLoop);
+    }
+    /** troca quando o trecho atual terminar (sem cortar o gesto no meio) */
+    function emSeguida(s, emLoop = false) {
+      if (!situacao) return mostra(s, emLoop);
+      fila = [{ s, repete: emLoop }];
+      prepara(s);
+    }
+    /** várias emoções em ordem (ex.: a IA mandou ["rindo", "explicando"]) */
+    function sequencia(lista) {
+      const ok = (lista || []).filter((s) => AVATAR.videos[s]);
+      if (!ok.length) return apaga();
+      ok.slice(1).forEach(prepara);
+      mostra(ok[0]);
+      fila = ok.slice(1).map((s) => ({ s, repete: false }));
+    }
+
+    // deixa engatado o que quase sempre vem: o oi, o pensar e o escrever; o resto baixa com a página parada
+    ["oi", "pensando", "escrevendo"].forEach(prepara);
+    const resto = () => Object.keys(AVATAR.videos).forEach(prepara);
+    if (!navigator.connection?.saveData) (window.requestIdleCallback || ((f) => setTimeout(f, 2500)))(resto);
+    return { mostra, emSeguida, sequencia, para: apaga };
   })();
 
   fala(SAUDACAO, "bot");
   sugere({{SUGESTOES_JSON}});
   rosto.mostra("oi");
+  // ?teste-rosto: deixa o rosto acessível para testar trocas no console
+  if (new URLSearchParams(location.search).has("teste-rosto")) window.rostoTeste = rosto;
 
   async function envia(texto) {
     limpaSugestoes();
@@ -300,7 +406,8 @@
     msgs.appendChild(dig); rola();
     // primeiro pensa; se a resposta demora, passa a escrever
     rosto.mostra("pensando", true);
-    const escrevendo = setTimeout(() => rosto.mostra("escrevendo", true), 1800);
+    // escrevendo entra quando o trecho de pensar termina (não corta o gesto no meio)
+    const escrevendo = setTimeout(() => rosto.emSeguida("escrevendo", true), 1800);
     try {
       const r = await fetch("/api/web-chat", {
         method: "POST",
@@ -312,7 +419,9 @@
       dig.remove();
       clearTimeout(escrevendo);
       // o gesto que a IA escolheu para acompanhar a fala (sem gesto: volta a sorrir parado)
-      if (data.expressao) rosto.mostra(data.expressao); else rosto.para();
+      // (uma ou duas, em ordem: a segunda já está baixada e engata na primeira)
+      const gestos = data.expressoes?.length ? data.expressoes : data.expressao ? [data.expressao] : [];
+      if (gestos.length) rosto.sequencia(gestos); else rosto.para();
       reage(meu, data.reacao);
       (data.replies || []).forEach((x) => fala(x, "bot"));
       (data.actions || []).forEach(acao);

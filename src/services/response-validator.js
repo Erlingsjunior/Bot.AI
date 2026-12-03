@@ -121,7 +121,7 @@ export class ResponseValidator {
         const outOfScope = decision.acao === "fora_do_escopo";
         const human = decision.acao === "chamar_humano";
         const route = decision.acao === "encaminhar" ? decision.destino : null;
-        const meta = { outOfScope, human, route, format: decision.formato, sugestoes: decision.sugestoes || [], reacao: decision.reacao || null, expressao: decision.expressao || null };
+        const meta = { outOfScope, human, route, format: decision.formato, sugestoes: decision.sugestoes || [], reacao: decision.reacao || null, expressao: decision.expressao || null, expressoes: decision.expressoes || null };
 
         // Chamar uma pessoa não precisa de texto: o sistema responde ao cliente
         if (human) return { text, ...meta, problems, ok: true };

@@ -40,17 +40,17 @@
     }
 
     var css =
-        ".botai-btn{position:fixed;bottom:22px;" + lado + ":22px;width:64px;height:64px;border-radius:50%;border:0;padding:0;" +
+        ".botai-btn{position:fixed;bottom:calc(30px*var(--botai-fb,1));" + lado + ":calc(30px*var(--botai-fb,1));width:calc(64px*var(--botai-fb,1));height:calc(64px*var(--botai-fb,1));border-radius:50%;border:0;padding:0;" +
         "display:grid;place-items:center;background:" + cor + ";color:" + corIcone + ";cursor:pointer;z-index:2147483646;" +
         "box-shadow:0 10px 40px " + rgba(cor, 0.45) + ",0 2px 8px rgba(0,0,0,.18);transition:transform .3s cubic-bezier(.2,.8,.2,1)}" +
         ".botai-btn:hover{transform:scale(1.1)}.botai-btn:active{transform:scale(.95)}" +
         ".botai-btn:focus-visible{outline:2px solid " + cor + ";outline-offset:4px}" +
-        ".botai-btn svg{position:relative;width:32px;height:32px;transition:transform .3s,opacity .2s}" +
+        ".botai-btn svg{position:relative;width:calc(32px*var(--botai-fb,1));height:calc(32px*var(--botai-fb,1));transition:transform .3s,opacity .2s}" +
         ".botai-pulso{position:absolute;inset:0;border-radius:50%;background:" + rgba(cor, 0.4) + ";animation:botai-ping 2.6s cubic-bezier(0,0,.2,1) infinite}" +
         "@keyframes botai-ping{75%,100%{transform:scale(1.6);opacity:0}}" +
         "@media (prefers-reduced-motion:reduce){.botai-pulso{display:none}.botai-btn,.botai-box{transition:none}}" +
         ".botai-btn.aberto .botai-pulso{display:none}" +
-        ".botai-box{position:fixed;bottom:100px;" + lado + ":22px;width:min(380px,calc(100vw - 24px));height:min(600px,calc(100vh - 130px));" +
+        ".botai-box{position:fixed;bottom:calc(122px*var(--botai-fb,1));" + lado + ":calc(30px*var(--botai-fb,1));width:min(calc(380px*var(--botai-f,1)),calc(100vw - 24px));height:min(calc(600px*var(--botai-f,1)),calc(100vh - 150px*var(--botai-fb,1)));" +
         "border-radius:24px;overflow:hidden;z-index:2147483647;background:#fff;box-shadow:0 24px 80px rgba(2,8,18,.35);" +
         "transform-origin:bottom " + lado + ";opacity:0;transform:translateY(16px) scale(.95);pointer-events:none;" +
         "transition:opacity .3s ease-out,transform .3s ease-out;visibility:hidden}" +
@@ -62,12 +62,12 @@
         // rostinho do agente no balão fechado (quando o bot tem rosto): foto redonda, acena quando o mouse passa
         ".botai-cara{position:absolute;inset:3px;border-radius:50%;overflow:hidden;background:#061a2b}" +
         ".botai-cara img,.botai-cara video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}" +
-        ".botai-cara video{opacity:0;transition:opacity .3s}.botai-cara video.ativo{opacity:1}" +
-        ".botai-btn.com-cara{width:68px;height:68px}" +
+        ".botai-cara video{opacity:0;transition:opacity .28s ease}.botai-cara video.ativo{opacity:1}" +
+        ".botai-btn.com-cara{width:calc(76px*var(--botai-fb,1));height:calc(76px*var(--botai-fb,1))}" +
         // com rosto, o vidro começa 46px abaixo do topo da caixa: o círculo do rosto sai pela borda de cima
         ".botai-box.com-rosto{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible;" +
-        "height:min(646px,calc(100vh - 84px))}" +
-        ".botai-box.com-rosto::before{content:'';position:absolute;inset:46px 0 0;border-radius:24px;pointer-events:none;background:#fff;box-shadow:0 24px 80px rgba(2,8,18,.35)}" +
+        "height:min(calc(646px*var(--botai-f,1)),calc(100vh - 150px*var(--botai-fb,1)))}" +
+        ".botai-box.com-rosto::before{content:'';position:absolute;inset:calc(46px*var(--botai-f,1)) 0 0;border-radius:24px;pointer-events:none;background:#fff;box-shadow:0 24px 80px rgba(2,8,18,.35)}" +
         ".botai-box.vidro.com-rosto::before{background:rgba(6,26,43,.22);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);" +
         "border:1px solid " + rgba(cor, 0.3) + ";box-shadow:0 24px 80px rgba(2,8,18,.55),inset 0 1px 0 rgba(255,255,255,.14)}" +
         ".botai-box.com-rosto iframe{position:relative}" +
@@ -119,21 +119,41 @@
             cara.appendChild(img);
             var calmo = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
             if (a.oi && !calmo) {
+                // SEM TRANCO (regra de todo rosto do BotAí, ver docs/ROSTOS-ANIMADOS.md):
+                // o aceno já vem carregado, nunca recomeça no meio e some esmaecendo
+                // um pouco ANTES do último quadro (nada de imagem congelada)
                 var v = document.createElement("video");
                 v.muted = true;
                 v.playsInline = true;
-                v.preload = "none";
+                v.preload = "auto";
                 v.src = origem + a.oi;
-                v.onended = function () {
+                var tocando = false;
+                var sumindo = false;
+                var some = function () {
+                    if (sumindo) return; // uma vez só por aceno
+                    sumindo = true;
                     v.classList.remove("ativo");
+                    setTimeout(function () {
+                        v.pause();
+                        sumindo = false;
+                        tocando = false;
+                    }, 320);
                 };
+                v.ontimeupdate = function () {
+                    if (tocando && v.duration && v.duration - v.currentTime < 0.45) some();
+                };
+                v.onended = some;
                 cara.appendChild(v);
                 var acena = function () {
-                    if (box.classList.contains("aberto")) return;
+                    // já está acenando (ou ainda esmaecendo): deixa terminar, não recomeça
+                    if (tocando || box.classList.contains("aberto")) return;
+                    tocando = true;
                     v.currentTime = 0;
                     v.play().then(function () {
                         v.classList.add("ativo");
-                    }).catch(function () {});
+                    }).catch(function () {
+                        tocando = false;
+                    });
                 };
                 btn.addEventListener("mouseenter", acena);
                 // um aceno de convite uns segundos depois que a página abre
@@ -150,10 +170,46 @@
 
     // tela cheia (celular): o balão some, então o chat mostra o próprio "X"; no computador o balão já é o "X"
     var telaPequena = window.matchMedia ? matchMedia("(max-width:480px)") : null;
+
+    /*
+     * TAMANHO QUE ACOMPANHA A TELA: em monitor grande (ou com DPI alto) o balão
+     * e a janela crescem juntos, em vez de ficarem minúsculos no cantinho.
+     *   fb = escala do balão (pela largura da tela; 1440px = 1, até 1,5)
+     *   f  = escala da janela (a mesma, mas só até onde cabe na altura)
+     * O chat dentro do iframe recebe o mesmo f e se amplia por inteiro (texto,
+     * rosto, botões), então tudo fica proporcional em qualquer site de cliente.
+     */
+    var escala = 1;
+    function mede() {
+        var w = window.innerWidth, h = window.innerHeight;
+        var fb = w <= 480 ? 1 : Math.max(1, Math.min(1.5, w / 1440));
+        var f = w <= 480 ? 1 : Math.max(1, Math.min(fb, (h - 150 * fb) / 646));
+        fb = Math.round(fb * 100) / 100;
+        f = Math.round(f * 100) / 100;
+        [btn, box].forEach(function (el) {
+            el.style.setProperty("--botai-fb", fb);
+            el.style.setProperty("--botai-f", f);
+        });
+        if (f !== escala) {
+            escala = f;
+            avisaTela();
+        }
+    }
+    var medindo = false;
+    window.addEventListener("resize", function () {
+        if (medindo) return;
+        medindo = true;
+        requestAnimationFrame(function () {
+            medindo = false;
+            mede();
+        });
+    });
+
     function avisaTela() {
-        if (iframe && iframe.contentWindow) iframe.contentWindow.postMessage({ botai: "tela", cheia: !!(telaPequena && telaPequena.matches) }, origem);
+        if (iframe && iframe.contentWindow) iframe.contentWindow.postMessage({ botai: "tela", cheia: !!(telaPequena && telaPequena.matches), escala: escala }, origem);
     }
     if (telaPequena && telaPequena.addEventListener) telaPequena.addEventListener("change", avisaTela);
+    mede();
 
     function alterna(abrir) {
         // o iframe só carrega na primeira abertura: não pesa no site do cliente

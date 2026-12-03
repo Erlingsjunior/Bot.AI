@@ -391,6 +391,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
     let sugestoes = [];
     let reacao = null;
     let expressao = null;
+    let expressoes = null;
     const inicio = Date.now();
     await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
         send: async (_phone, message, meta) => {
@@ -402,6 +403,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
             if (meta?.reacao) reacao = meta.reacao;
             // qual animação do rosto acompanha a fala (a IA escolhe)
             if (meta?.expressao) expressao = meta.expressao;
+            expressoes = meta?.expressoes?.length > 1 ? meta.expressoes : null;
             return { success: true };
         },
     });
@@ -412,6 +414,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
         sugestoes,
         reacao,
         expressao,
+        ...(expressoes ? { expressoes } : {}),
         // vazio = uma pessoa da equipe assumiu a conversa
         humanTakeover: replies.length === 0,
     };

@@ -13,7 +13,8 @@
     "test:chat": "node test-chat.js",
     "test:multi": "node test-multi-client.js",
     "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\"",
-    "resumo": "node scripts/resumo.js"
+    "resumo": "node scripts/resumo.js",
+    "oficina": "node ferramentas/oficina-de-rostos/servidor.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
