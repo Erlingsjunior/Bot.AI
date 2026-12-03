@@ -63,7 +63,7 @@
         ".botai-cara{position:absolute;inset:3px;border-radius:50%;overflow:hidden;background:#061a2b}" +
         ".botai-cara img,.botai-cara video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}" +
         ".botai-cara video{opacity:0;transition:opacity .28s ease}.botai-cara video.ativo{opacity:1}" +
-        ".botai-btn.com-cara{width:calc(76px*var(--botai-fb,1));height:calc(76px*var(--botai-fb,1))}" +
+        ".botai-btn.com-cara{width:calc(72px*var(--botai-fb,1));height:calc(72px*var(--botai-fb,1))}" +
         // com rosto, o vidro começa 46px abaixo do topo da caixa: o círculo do rosto sai pela borda de cima
         ".botai-box.com-rosto{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible;" +
         "height:min(calc(646px*var(--botai-f,1)),calc(100vh - 150px*var(--botai-fb,1)))}" +
@@ -172,18 +172,18 @@
     var telaPequena = window.matchMedia ? matchMedia("(max-width:480px)") : null;
 
     /*
-     * TAMANHO QUE ACOMPANHA A TELA: em monitor grande (ou com DPI alto) o balão
-     * e a janela crescem juntos, em vez de ficarem minúsculos no cantinho.
-     *   fb = escala do balão (pela largura da tela; 1440px = 1, até 1,5)
-     *   f  = escala da janela (a mesma, mas só até onde cabe na altura)
-     * O chat dentro do iframe recebe o mesmo f e se amplia por inteiro (texto,
-     * rosto, botões), então tudo fica proporcional em qualquer site de cliente.
+     * TAMANHO QUE ACOMPANHA A TELA: em monitor grande o BALÃO cresce um pouco
+     * (para não sumir no cantinho); a JANELA do chat fica sempre no tamanho
+     * normal (decisão do Erling em 03/12/2026: ampliada fica desproporcional).
+     *   fb = escala do balão (pela largura da tela; até 1600px = 1, no máximo 1,12)
+     *   f  = escala da janela: fica em 1. O mecanismo continua pronto (o chat do
+     *        iframe aceita a escala) caso um dia algum cliente precise.
      */
     var escala = 1;
     function mede() {
-        var w = window.innerWidth, h = window.innerHeight;
-        var fb = w <= 480 ? 1 : Math.max(1, Math.min(1.5, w / 1440));
-        var f = w <= 480 ? 1 : Math.max(1, Math.min(fb, (h - 150 * fb) / 646));
+        var w = window.innerWidth;
+        var fb = w <= 480 ? 1 : Math.max(1, Math.min(1.12, w / 1600));
+        var f = 1;
         fb = Math.round(fb * 100) / 100;
         f = Math.round(f * 100) / 100;
         [btn, box].forEach(function (el) {

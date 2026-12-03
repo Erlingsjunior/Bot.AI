@@ -67,7 +67,7 @@ Barbearias, salões, psicólogos, acupunturistas, dentistas, clínicos gerais, m
     - **A troca começa antes do último quadro** (nada de imagem congelada no fim); nada de `loop` nativo: "repetir" é engatar outro trecho da mesma emoção.
     - **A IA pode mandar até 2 emoções em ordem** (`"expressao": ["rindo", "explicando"]`): a segunda engata na primeira.
     - **Balão fechado:** o aceno vem pré-carregado, não recomeça se o mouse passa no meio e some esmaecendo antes do fim.
-    - **Tamanho acompanha a tela:** balão e janela crescem em monitor grande (e o chat do iframe amplia junto, na mesma escala).
+    - **Tamanho:** em monitor grande só o **balão** cresce um pouco (até 1,12×); a **janela do chat fica sempre no tamanho normal** (ampliada fica desproporcional).
     - Detalhes, e o passo a passo para transformar vídeos novos em rostos: `docs/ROSTOS-ANIMADOS.md`. Teste: `tests/rosto-animado.test.js`.
 
 ---

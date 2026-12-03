@@ -24,7 +24,7 @@ Como num câmbio de dupla embreagem, **a próxima marcha já está engatada ante
 | **Até 2 emoções em ordem** | A IA pode mandar `"expressao": ["rindo", "explicando"]`. A segunda já baixa enquanto a primeira toca e engata nela. Mais que 2 vira pisca-pisca, então é cortado. | `decision.js` → `limpaExpressoes`; `chat.html` → `sequencia` |
 | **Não corta gesto no meio sem motivo** | Escrevendo entra quando o trecho de pensar termina (`emSeguida`). A resposta da IA entra na hora (`mostra`), mas esmaecendo. | `chat.html` → `envia` |
 | **Balão fechado** | O aceno vem pré-carregado, **não recomeça** se o mouse passa no meio e some esmaecendo antes do fim. | `widget.js` → `acena`, `some` |
-| **Tamanho acompanha a tela** | Em monitor grande, o balão (`--botai-fb`, até 1,5×) e a janela (`--botai-f`, até onde cabe na altura) crescem. O chat do iframe recebe a mesma escala (`zoom`), então texto, rosto e botões ficam proporcionais em qualquer site de cliente. | `widget.js` → `mede`; `chat.html` → mensagem `tela` |
+| **Tamanho** | Em monitor grande só o **balão** cresce um pouco (`--botai-fb`, até 1,12×, a partir de 1600px de largura) para não sumir no canto. A **janela do chat fica no tamanho normal**: ampliada ficou desproporcional (Erling, 03/12/2026). O mecanismo de escala da janela (`--botai-f` + `zoom` no iframe) existe, mas fica em 1. | `widget.js` → `mede` |
 | **Menos movimento** | Quem pede "reduzir movimento" no sistema vê só a foto. | os dois |
 
 Para testar trocas no navegador, abra `/chat/<bot>?teste-rosto` e use `rostoTeste.sequencia(["rindo","explicando"])` no console.
