@@ -1,4 +1,5 @@
 import { parseDecision } from "./decision.js";
+import { limitesDaSemana } from "../config/horario.js";
 
 /**
  * Validador anti-alucinação em tempo real.
@@ -148,7 +149,8 @@ export class ResponseValidator {
         }
 
         // 5. Horário oferecido fora do funcionamento (ignora frases de negação)
-        const hours = this.config.schedule?.hours;
+        // com dias de horário diferente, confere pelo mais amplo da semana (a frase nem sempre diz o dia)
+        const hours = limitesDaSemana(this.config.schedule);
         if (hours) {
             const open = toMinutes(hours.start);
             const close = toMinutes(hours.end);

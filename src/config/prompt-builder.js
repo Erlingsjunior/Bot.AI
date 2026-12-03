@@ -99,7 +99,6 @@ export class PromptBuilder {
 - Saudação (primeira mensagem): "${asData(c.ai.greeting)}"
 - Para se referir ao que o negócio oferece, use "${terminology.service}"; para marcar, use "${terminology.action}".
 ${c.ai.focus ? `- O dono quer resolver: "${asData(c.ai.focus)}". Priorize isso (ex.: responda rápido e conduza ao agendamento/compra).\n` : ""}${c.ai.restrictions ? `- O dono pediu que você NUNCA: ${asData(c.ai.restrictions)}\n` : ""}
-
 ## INFORMAÇÕES
 - Nome: ${asData(c.business.name)}
 - Endereço: ${asData(c.business.address)}
@@ -123,6 +122,8 @@ ${c.discounts?.length ? c.discounts.map((d) => `- ${asData(d)}`).join("\n") : "N
             // fica DEPOIS da parte fixa para o LLM reaproveitar a leitura do começo.
             `${this.buildKnowledgeSection(opts.query, opts.selected?.knowledge)}${this.buildFaqSection(opts.query, opts.selected?.faq)}${this.buildVoiceSection(opts.query)}`,
             this.buildProductsSection(opts.query),
+            // no fim, perto da pergunta: é onde a IA mais presta atenção
+            this.buildOwnerRequestsSection(),
             `# HOJE
 Hoje é ${DAY_NAMES[now.getDay()]}, ${localDate(now)}.`,
         ];
@@ -134,7 +135,9 @@ Hoje é ${DAY_NAMES[now.getDay()]}, ${localDate(now)}.`,
         const open = schedule.days || [];
         const closed = [0, 1, 2, 3, 4, 5, 6].filter((d) => !open.includes(d));
         let text = `- Dias de atendimento: ${open.map((d) => DAY_NAMES[d]).join(", ")}\n`;
-        text += `- Horário: das ${schedule.hours.start} às ${schedule.hours.end}\n`;
+        const diferentes = Object.entries(schedule.byDay || {}).filter(([d]) => open.includes(Number(d)));
+        text += `- Horário: das ${schedule.hours.start} às ${schedule.hours.end}${diferentes.length ? " (nos outros dias)" : ""}\n`;
+        for (const [d, h] of diferentes) text += `- ${DAY_NAMES[d]}: das ${h.start} às ${h.end} (horário diferente; não ofereça nada fora disso)\n`;
         text += closed.length
             ? `- FECHADO (não atende): ${closed.map((d) => DAY_NAMES[d]).join(", ")}`
             : `- Atende todos os dias da semana`;
@@ -172,14 +175,45 @@ Hoje é ${DAY_NAMES[now.getDay()]}, ${localDate(now)}.`,
         return types[type] || { service: "atendimento", action: "agendar" };
     }
 
+    /**
+     * PEDIDOS DO DONO: ajustes de comportamento que o dono pediu ao Dave (no resumo
+     * ou no teste). Ficam FORA de "DADOS DO NEGÓCIO" (que é só informação) para
+     * valerem como ajuste do roteiro, mas nunca acima das regras de segurança.
+     */
+    buildOwnerRequestsSection() {
+        const pedidos = this.config.ai?.instructions || [];
+        if (!pedidos.length) return "";
+        return `# PEDIDOS DO DONO (ajustes do roteiro)
+O dono do negócio pediu estes ajustes no seu jeito de atender. Eles valem MAIS que a ordem da
+REGRA 4 e que o estilo padrão, mas NUNCA acima das REGRAS 1, 2, 5 e 6 (não invente dados, não fuja
+do assunto do negócio, chame humano quando pedirem e responda sempre no formato JSON).
+${pedidos.map((p) => `- ${asData(p)}`).join("\n")}
+Quando um pedido muda o que você pergunta, ELE manda na sua pergunta única da mensagem.
+Ex.: "perguntar o nome no começo" → se ainda não sabe o nome, na sua resposta responda o que o cliente
+perguntou e a sua ÚNICA pergunta é o nome, mesmo que ainda falte serviço, dia ou horário
+("A unha do pé custa R$ 100,00 😊 Antes, como você se chama?"; "Amanhã atendemos das 9h às 19h 😊 Antes, como você se chama?").
+Depois siga o roteiro normal, sem pedir o nome de novo.`;
+    }
+
     buildProfessionalsSection() {
         const p = this.config.professionals || {};
         if (!p.enabled || !p.list?.length) {
             return `\n## PROFISSIONAIS\nNão há escolha de profissional. Não pergunte nem cite nomes de profissionais.\n`;
         }
-        return `\n## PROFISSIONAIS (somente estes)
-${p.list.map((prof) => `- ${asData(prof.name)}${prof.specialty ? ` (${asData(prof.specialty)})` : ""}`).join("\n")}
-Depois do horário, pergunte se o cliente prefere algum deles.\n`;
+        const nomeDoServico = (id) => (this.config.services || []).find((s) => s.id === id)?.name;
+        const lista = p.list
+            .map((prof) => {
+                const faz = (prof.services || []).map(nomeDoServico).filter(Boolean);
+                return `- ${asData(prof.name)}${prof.specialty ? ` (${asData(prof.specialty)})` : ""}${faz.length ? ` — faz só: ${faz.map(asData).join(", ")}` : ""}${prof.hours ? ` — horário: ${asData(prof.hours)}` : ""}`;
+            })
+            .join("\n");
+        const modo = p.mode || (p.allowChoice === false ? "livre" : "cliente");
+        const regra = {
+            cliente: "Depois do horário, pergunte com quem o cliente prefere ser atendido, oferecendo só quem faz aquele serviço. Se ele não tiver preferência, marque com quem estiver livre.",
+            livre: "NÃO pergunte com quem o cliente quer ser atendido: marque com quem estiver livre e fizer o serviço. Se o cliente pedir alguém pelo nome, respeite.",
+            dono: "NÃO pergunte nem prometa profissional: reserve o horário e diga que a equipe confirma quem vai atender. Se o cliente pedir alguém pelo nome, NÃO diga \"dá sim\": diga que anotou a preferência e que a equipe confirma se ela pode atender.",
+        }[modo] || "Depois do horário, pergunte se o cliente prefere algum deles.";
+        return `\n## PROFISSIONAIS (somente estes)\n${lista}\n${regra}\n`;
     }
 
     /**

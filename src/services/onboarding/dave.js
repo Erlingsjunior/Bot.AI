@@ -3,13 +3,13 @@ import path from "path";
 import { randomUUID } from "crypto";
 import {
     emptySheet, mergeSheet, nextStep, progress, buildSummary, sheetToClientConfig, profileOf, onlyDigits,
-    premiumSignals, planFor, guessBranch,
+    premiumSignals, planFor, guessBranch, fieldPlan, CAMPOS_DO_RESUMO,
 } from "./sheet.js";
 import { HandoffService, isHumanRequest } from "../handoff.js";
 import { compactSheet } from "../../config/prompt-onboarding.js";
 import { buildSpeechPrompt, buildDaveExtractionPrompt, buildSiteReadingPrompt } from "../../config/prompt-onboarding.js";
 import { normalize } from "../branch-profiles.js";
-import { limpaSugestoes, semMarcas } from "../decision.js";
+import { limpaSugestoes, limpaReacao, semMarcas } from "../decision.js";
 import { importCatalog, formatReport } from "../catalog.js";
 import { runBotQa } from "../bot-qa.js";
 import { PromptBuilder } from "../../config/prompt-builder.js";
@@ -39,6 +39,20 @@ const EXAMPLES = {
 };
 
 const APPROVAL =/\b(aprov\w*|gostei|perfeito|t[áa] (bom|[óo]timo|legal|show|certo)|est[áa] (bom|[óo]timo|legal|show|certo|perfeito)|pode (ativar|liberar|ligar|criar)|show|top|ok)\b/i;
+/** Palavra solta → assunto do resumo (atalhos "A equipe", "Serviços e preços", "Horário") */
+const ASSUNTOS = [
+    [/equipe|atendente|funcion[áa]ri|profissiona|manicures?\b|barbeiros?\b/i, "profissionais"],
+    [/servi[çc]o|pre[çc]o|valor/i, "itens"],
+    [/hor[áa]rio|\bdias?\b|abre|fecha/i, "horario"],
+    [/endere[çc]o|local\b|rua\b/i, "endereco"],
+    [/pagamento|pix|cart[ãa]o/i, "pagamentos"],
+    [/nome do (assistente|bot)/i, "bot_nome"],
+    [/\btom\b|jeito de falar/i, "tom"],
+];
+
+/** Pedido de mudança que não diz o quê (resposta: perguntar o que mudar) */
+const PEDIDO_VAGO =
+    /^(eu\s+)?(n[ãa]o\s+gostei|(eu\s+)?(quero|queria|preciso|vou|posso|gostaria\s+de)\s+(mudar|alterar|trocar|corrigir|ajustar)(\s+(uma\s+coisa|umas\s+coisas|algo|alguma\s+coisa|umas?\s+coisinhas?))?|mudar\s+algo)[\s.!]*$/i;
 const CHANGE = /\b(mas|s[óo] que|mud(a|ar|e)|troc(a|ar|e)|corrig|errad|alter(a|ar|e)|faltou|n[ãa]o gostei)\b/i;
 
 /** O dono reclamando que já respondeu */
@@ -81,6 +95,8 @@ export class DaveEngine {
             qa: session.qa ? { passed: session.qa.passed, total: session.qa.total } : null,
             // respostas prontas para o dono tocar em vez de digitar
             sugestoes: session.sugestoes || [],
+            // reação (like) do Dave na última mensagem do dono, igual à Marina
+            reacao: session.reacao || null,
         };
     }
 
@@ -117,6 +133,7 @@ export class DaveEngine {
         const session = this.get(id);
         session.history.push({ role: "user", content: text });
         session.sugestoes = [];
+        session.reacao = null;
         let reply;
 
         // Pediu para falar com uma pessoa: card para a equipe do BotAí, com educação
@@ -138,6 +155,10 @@ export class DaveEngine {
             if (palpite && patch.confirmou === true && !patch[palpite.campo]) patch[palpite.campo] = palpite.valor;
             this.applyResets(session); // limpa o campo com problema ANTES de juntar a correção
             session.sheet = mergeSheet(session.sheet, patch, session.step?.key);
+            // o campo reaberto no resumo foi respondido: volta a valer o normal
+            if (session.sheet.reabrir && describePatch(patch)) session.sheet.reabrir = null;
+            // mexeu em algo depois de ver o resumo: o próximo resumo diz "atualizei", não "tenho tudo"
+            if (session.stage === "resumo" && describePatch(patch)) session.revisando = true;
             if (reclamou) {
                 const achou = Object.keys(patch).length > 0;
                 reply = `${achou ? "Tem razão, desculpa! Achei aqui no que você já tinha me mandado ✅" : "Desculpa, você tem razão. Não consegui achar essa resposta no que você mandou 😕"}\n\n${await this.advance(session, {})}`;
@@ -155,6 +176,8 @@ export class DaveEngine {
 
             if (session.stage === "resumo" && patch.confirmou_resumo === true && nextStep(session.sheet, session.channel).type === "resumo") {
                 reply = await this.build(session);
+            } else if (session.stage === "resumo") {
+                reply = await this.reviseSummary(session, patch);
             } else {
                 session.stage = "coletando";
                 reply = await this.advance(session, { understood: describePatch(patch) });
@@ -163,11 +186,13 @@ export class DaveEngine {
             if (APPROVAL.test(text) && !CHANGE.test(text)) {
                 reply = await this.activate(session);
             } else {
-                // pedido de ajuste: volta a coletar com a correção aplicada
+                // pedido de ajuste: o mesmo caminho do resumo (aplica a correção, reabre o
+                // assunto ou pergunta o que mudar). Antes, "não gostei" repetia o resumo para sempre.
                 const patch = await this.extract(session, text);
+                separaProdutos(patch, session.sheet);
                 session.sheet = mergeSheet(session.sheet, patch, null);
-                session.stage = "coletando";
-                reply = await this.advance(session, { understood: describePatch(patch) });
+                session.stage = "resumo";
+                reply = await this.reviseSummary(session, patch);
             }
         } else if (session.stage === "ativo") {
             reply = `Seu assistente ${session.sheet.bot_nome} já está ativo 🎉 Para mudanças, fale com o suporte do BotAí.`;
@@ -248,7 +273,7 @@ Já passei seu contato para a equipe e alguém te chama em breve. Enquanto isso,
 
     // ---------------------------------------------------------------- planejar e falar
 
-    async advance(session, { isFirst = false, understood = "" } = {}) {
+    async advance(session, { isFirst = false, understood = "", atualizou = false, soPergunta = false } = {}) {
         let step = nextStep(session.sheet, session.channel);
 
         // TRAVA ANTI-LOOPING: mesma pergunta 3x sem avançar
@@ -267,7 +292,7 @@ Já passei seu contato para a equipe e alguém te chama em breve. Enquanto isso,
 
 ${buildSummary(session.sheet)}`;
                     }
-                    return this.advance(session, { isFirst, understood });
+                    return this.advance(session, { isFirst, understood, atualizou });
                 }
                 step = { ...step, goal: `${step.goal} Dê um EXEMPLO de resposta para facilitar (ex.: "${EXAMPLES[step.key] || "responda em uma frase curta"}").` };
             }
@@ -276,9 +301,11 @@ ${buildSummary(session.sheet)}`;
         if (step.type === "resumo") {
             session.stage = "resumo";
             session.sugestoes = ["Está tudo certo!", "Quero mudar uma coisa"];
-            return `Perfeito, tenho tudo o que preciso! ✅\n\n${buildSummary(session.sheet)}`;
+            atualizou ||= Boolean(session.revisando);
+            session.revisando = false;
+            return `${atualizou ? "Pronto, atualizei ✅" : "Perfeito, tenho tudo o que preciso! ✅"}\n\n${buildSummary(session.sheet)}`;
         }
-        return this.speak(session, step, { isFirst, understood });
+        return this.speak(session, step, { isFirst, understood, soPergunta });
     }
 
     /**
@@ -287,7 +314,7 @@ ${buildSummary(session.sheet)}`;
      * aquele assunto, sem preço inventado. Saiu disso, vale a pergunta pronta.
      * (Antes a IA improvisava perguntas fora do roteiro e bagunçava a ficha.)
      */
-    async speak(session, step, { isFirst, understood }) {
+    async speak(session, step, { isFirst, understood, soPergunta = false }) {
         const question = step.fallback;
         const prompt = buildSpeechPrompt({ sheet: session.sheet, goal: step.goal, understood, isFirst, channel: session.channel, question });
         const r = await this.llm.chat(
@@ -301,10 +328,16 @@ ${buildSummary(session.sheet)}`;
         // as sugestões da IA valem para a pergunta DELA; na pergunta pronta, só as do código
         session.sugestoes = pergunta !== question ? limpaSugestoes(data.sugestoes, pergunta) : [];
         if (!session.sugestoes.length && step.palpite) session.sugestoes = ["Sim, isso mesmo", "Não, é outro"];
+        // perguntas de escolha (ex.: como marcar com a equipe) trazem os atalhos prontos
+        if (!session.sugestoes.length && step.sugestoes) session.sugestoes = step.sugestoes;
+        if (!isFirst && data) session.reacao = limpaReacao(data.reacao);
         let ack = cleanAck(data ? data.confirmacao : raw, [question, pergunta]);
         if (r.error || !ack || ack.length > 280 || !pricesKnown(ack, session.sheet)) {
             ack = isFirst ? "Oi! Eu sou o Dave, do BotAí, e vou criar seu assistente em poucos minutos." : understood ? "Anotado ✅" : "";
         }
+        // a IA já se apresentou dentro da pergunta: não apresenta de novo ("Oi, eu sou o Dave" duas vezes)
+        if (isFirst && /\bDave\b/.test(pergunta) && /\bDave\b/.test(ack)) ack = "";
+        if (soPergunta) return pergunta; // reabriu um assunto do resumo: sem "Anotado" antes
         return ack ? `${ack}\n\n${pergunta}` : pergunta;
     }
 
@@ -383,6 +416,40 @@ ${buildSummary(session.sheet)}`;
         return patch;
     }
 
+    /**
+     * O dono está no RESUMO e não aprovou. Três casos:
+     *   1. já mandou o dado novo ("o horário é até 19h", "tira a Ana") → aplicado; mostra o resumo atualizado
+     *      (ou a pergunta que ficou faltando, ex.: depois de dar os nomes, quem faz o quê);
+     *   2. disse O QUE quer mudar mas não o valor ("você não sabe o nome das minhas
+     *      atendentes") → reabre aquele assunto e pergunta;
+     *   3. não deu para entender ("quero mudar uma coisa") → pergunta o que, com atalhos.
+     * Antes, os casos 2 e 3 repetiam o mesmo resumo para sempre.
+     */
+    async reviseSummary(session, patch) {
+        const plano = fieldPlan(session.sheet, session.channel).map((f) => f.key);
+        // "quero mudar uma coisa" / "não gostei" não dizem O QUE: a IA às vezes chuta um campo
+        const vago = PEDIDO_VAGO.test(String(session.history.at(-1)?.content || "").trim());
+        const ultima = String(session.history.at(-1)?.content || "");
+        // resposta a "o que você quer mudar?" com uma palavra ("Horário", "A equipe"): o código entende sozinho
+        const atalho = session.step?.key === "correcao" ? ASSUNTOS.find(([re]) => re.test(ultima))?.[1] : null;
+        const pedido = CAMPOS_DO_RESUMO.includes(patch.mudar) ? patch.mudar : atalho;
+        const campo = !vago && pedido && plano.includes(pedido) ? pedido : null;
+        if (describePatch(patch)) {
+            session.revisando = true;
+            session.stage = "coletando";
+            return this.advance(session, { understood: describePatch(patch), atualizou: true });
+        }
+        if (campo) {
+            session.sheet.reabrir = campo;
+            session.revisando = true;
+            session.stage = "coletando";
+            return this.advance(session, { soPergunta: true });
+        }
+        session.step = { type: "resumo", key: "correcao", goal: "O dono quer mudar algo no resumo. Descubra o quê (e o valor novo, se ele disser)." };
+        session.sugestoes = ["A equipe", "Serviços e preços", "Horário"];
+        return "Claro! O que você quer mudar? Pode falar do seu jeito, por exemplo: \"o horário de sábado é até 14h\" ou \"quero pôr o nome da equipe\".";
+    }
+
     /** Se o planejador marcou um problema (ex.: horário invertido), limpa o campo para perguntar de novo */
     applyResets(session) {
         const step = session.step;
@@ -407,15 +474,17 @@ ${buildSummary(session.sheet)}`;
         }
 
         session.stage = "test-drive";
-        return `🎉 O *${session.sheet.bot_nome}* está pronto e passou no nosso teste de qualidade (${qa.passed}/${qa.total})!
+        session.testdrive = []; // bot novo: o teste recomeça do zero (a conversa velha confundia o bot recriado)
+        session.sugestoes = ["Aprovado!", "Quero mudar uma coisa"];
+        return `🎉 Seu assistente *${session.sheet.bot_nome}* está pronto e passou no nosso teste de qualidade (${qa.passed}/${qa.total})!
 
-Agora é a sua vez: converse com ele ${session.channel === "site" ? "aqui ao lado" : "pelo link de teste"} *como se fosse um cliente seu* — pergunte preços, tente agendar, faça as perguntas que seus clientes fazem.
+Agora é a sua vez: converse com o assistente ${session.channel === "site" ? "aqui ao lado" : "pelo link de teste"} *como se fosse um cliente seu* — pergunte preços, tente agendar, faça as perguntas que seus clientes fazem.
 
 Quando estiver tudo certo, me diga "aprovado". Se quiser mudar algo, é só me dizer o quê.`;
     }
 
     /** Conversa de test-drive: o dono fala com o bot dele, sem cotas e sem trial */
-    async testdrive(id, text) {
+    async testdrive(id, text, { rico = false } = {}) {
         const session = this.get(id);
         if (!session.config) throw new Error("O bot ainda não foi gerado");
         const builder = new PromptBuilder();
@@ -444,7 +513,7 @@ Quando estiver tudo certo, me diga "aprovado". Se quiser mudar algo, é só me d
         session.testdrive.push({ role: "assistant", content: reply });
         await this.save();
         // o bot criado também oferece respostas prontas e reage, igual a todos os nossos bots
-        return { reply: semMarcas(reply), sugestoes, reacao };
+        return { reply: rico ? reply : semMarcas(reply), sugestoes, reacao };
     }
 
     async activate(session) {
@@ -486,7 +555,7 @@ Vou te avisar antes do vencimento. Bom atendimento! 🚀`;
 }
 
 function describePatch(patch = {}) {
-    const keys = Object.keys(patch).filter((k) => !["pular", "confirmou_resumo"].includes(k));
+    const keys = Object.keys(patch).filter((k) => !["pular", "confirmou_resumo", "confirmou", "mudar"].includes(k));
     if (!keys.length) return patch.pular ? "o dono preferiu pular essa" : "";
     return JSON.stringify(Object.fromEntries(keys.map((k) => [k, patch[k]]))).slice(0, 400);
 }

@@ -481,10 +481,11 @@ fastify.post("/api/onboarding/:id/catalog", async (request, reply) => {
 
 /** Test-drive: o dono conversa com o bot dele como se fosse cliente */
 fastify.post("/api/onboarding/:id/testdrive", async (request, reply) => {
-    const { text } = request.body || {};
+    const { text, formato } = request.body || {};
     if (!text) return reply.code(400).send({ error: "text é obrigatório" });
     try {
-        return await dave().testdrive(request.params.id, String(text).slice(0, 1000));
+        // "rico" = a tela sabe desenhar opções dentro da frase ([[...]]), igual à janela da Marina
+        return await dave().testdrive(request.params.id, String(text).slice(0, 1000), { rico: formato === "rico" });
     } catch (error) {
         return onboardingError(reply, error);
     }

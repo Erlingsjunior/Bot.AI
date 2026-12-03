@@ -26,9 +26,18 @@ export function emptySheet(site = {}) {
         dias: [],
         abre: null,
         fecha: null,
+        // dias com horário diferente: { 6: { abre: "09:00", fecha: "14:00" } }
+        horario_excecoes: {},
         endereco: null,
         trabalha_sozinho: null,
+        // cada profissional: { nome, faz?: [nomes dos serviços que faz; vazio = todos], horario? }
         profissionais: [],
+        todas_fazem_tudo: null,
+        // quem escolhe a profissional na hora de marcar: "cliente" · "livre" (o bot marca
+        // com quem estiver livre e faz o serviço) · "dono" (o bot reserva e o dono distribui)
+        escolha_profissional: null,
+        // campo do resumo que o dono pediu para mudar sem dar o valor novo: o Dave pergunta de novo
+        reabrir: null,
         pagamentos: [],
         exige_sinal: null,
         cancelamento: null,
@@ -36,6 +45,8 @@ export function emptySheet(site = {}) {
         faq: [],
         extras: {},
         proibicoes: null,
+        // jeitos de se comportar que o dono pediu (no resumo ou no teste)
+        instrucoes: [],
         aviso_telefone: site.aviso_telefone ? onlyDigits(site.aviso_telefone) : null,
         mensagens_dia: null,
         skipped: {},
@@ -46,6 +57,54 @@ export function emptySheet(site = {}) {
         notas: [],
     };
 }
+
+/** Como o Dave chama cada assunto quando o dono pede para mudar no resumo */
+const O_QUE_MUDA = {
+    empresa: "o nome do negócio",
+    ramo: "o tipo do negócio",
+    bot_nome: "o nome do assistente",
+    whatsapp: "o WhatsApp do atendimento",
+    itens: "os serviços e preços",
+    horario: "o horário",
+    endereco: "o endereço",
+    profissionais: "a equipe (nomes de quem atende)",
+    equipe_servicos: "quem faz cada serviço",
+    escolha_profissional: "o jeito de marcar com a equipe",
+    pagamentos: "as formas de pagamento",
+    sinal: "o sinal",
+    cancelamento: "a regra de cancelamento",
+    tom: "o jeito de o assistente falar",
+    faq: "as perguntas frequentes",
+    avisos: "o WhatsApp dos avisos",
+    dono_nome: "o seu nome",
+    dono_email: "o seu e-mail",
+};
+
+/** Dias com horário diferente que ainda estão abertos: [[dia, {abre, fecha}], ...] */
+function excecoesValidas(sheet) {
+    return Object.entries(sheet.horario_excecoes || {})
+        .map(([d, h]) => [Number(d), h])
+        .filter(([d, h]) => sheet.dias.includes(d) && h?.abre && h?.fecha)
+        .sort((a, b) => a[0] - b[0]);
+}
+
+/** A pessoa faz só parte dos serviços? (lista com todos = faz tudo) */
+function fazSoAlguns(p, sheet) {
+    return Boolean(p.faz?.length) && p.faz.length < (sheet.servicos?.length || 0);
+}
+
+/** Quem escolhe a profissional na hora de marcar (texto do resumo) */
+export const ESCOLHAS = {
+    cliente: "o cliente escolhe o profissional",
+    livre: "o assistente marca com quem estiver livre e faz o serviço",
+    dono: "o assistente reserva o horário e você decide quem atende",
+};
+
+/**
+ * Campos do resumo que o dono pode pedir para mudar ("quero mudar o horário",
+ * "você não sabe o nome das minhas atendentes"): a chave é a mesma do planejador.
+ */
+export const CAMPOS_DO_RESUMO = ["empresa", "ramo", "bot_nome", "whatsapp", "itens", "horario", "endereco", "profissionais", "equipe_servicos", "escolha_profissional", "pagamentos", "sinal", "cancelamento", "tom", "faq", "avisos", "dono_nome", "dono_email"];
 
 /** Marca o próprio dono na equipe ("eu e o Léo") até sabermos o nome dele */
 export const OWNER_TOKEN = "__dono__";
@@ -118,6 +177,12 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
         if (n && !s.notas.some((x) => normalize(x) === normalize(n))) s.notas.push(n);
     }
     if (s.notas.length > 30) s.notas = s.notas.slice(-30);
+    s.instrucoes ||= [];
+    for (const i of [patch.instrucoes].flat()) {
+        const t = String(i || "").trim().slice(0, 200);
+        if (t && !s.instrucoes.some((x) => normalize(x) === normalize(t))) s.instrucoes.push(t);
+    }
+    if (s.instrucoes.length > 15) s.instrucoes = s.instrucoes.slice(-15);
     if (Number(patch.equipe_tamanho) > 1) s.palpites.equipe = Math.round(Number(patch.equipe_tamanho));
     const set = (k) => {
         if (patch[k] !== undefined && patch[k] !== null && patch[k] !== "") s[k] = patch[k];
@@ -130,9 +195,10 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
     if (patch.whatsapp) s.whatsapp = onlyDigits(patch.whatsapp);
     if (patch.aviso_telefone) s.aviso_telefone = onlyDigits(patch.aviso_telefone);
     if (patch.mensagens_dia != null && Number(patch.mensagens_dia) > 0) s.mensagens_dia = Math.round(Number(patch.mensagens_dia));
-    for (const k of ["vende_produtos", "trabalha_sozinho", "exige_sinal"]) {
+    for (const k of ["vende_produtos", "trabalha_sozinho", "exige_sinal", "todas_fazem_tudo"]) {
         if (typeof patch[k] === "boolean") s[k] = patch[k];
     }
+    if (ESCOLHAS[patch.escolha_profissional]) s.escolha_profissional = patch.escolha_profissional;
     // Dias/horário já anotados só mudam quando a pergunta é sobre eles (ou no
     // resumo): uma resposta solta a outra pergunta não sobrescreve a agenda.
     const scheduleQuestion = !currentField || /^horario/.test(currentField);
@@ -140,9 +206,32 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
         if (Array.isArray(patch.dias) && patch.dias.length) {
             s.dias = [...new Set(patch.dias.map(Number).filter((d) => d >= 0 && d <= 6))].sort();
         }
+        // horário diferente em alguns dias ("sábado só até 14h"): vira exceção e o resto da semana não muda
+        const excecoes = Array.isArray(patch.horario_excecoes) ? patch.horario_excecoes : [];
         const fecha = patch.fecha === "24:00" ? "23:59" : patch.fecha;
-        if (isTime(patch.abre) && (!s.abre || scheduleQuestion)) s.abre = patch.abre;
-        if (isTime(fecha) && (!s.fecha || scheduleQuestion)) s.fecha = fecha;
+        // a IA às vezes repete o horário da exceção em "abre"/"fecha": esse não vale para a semana toda
+        const daExcecao = (campo, valor) => excecoes.some((ex) => ex?.[campo] === valor);
+        if (isTime(patch.abre) && (!s.abre || (scheduleQuestion && !daExcecao("abre", patch.abre)))) s.abre = patch.abre;
+        if (isTime(fecha) && (!s.fecha || (scheduleQuestion && !daExcecao("fecha", patch.fecha)))) s.fecha = fecha;
+        s.horario_excecoes ||= {};
+        for (const ex of excecoes) {
+            const dias = (Array.isArray(ex?.dias) ? ex.dias : [ex?.dia]).map(Number).filter((d) => d >= 0 && d <= 6);
+            for (const d of dias) {
+                if (ex.fechado === true) {
+                    s.dias = s.dias.filter((x) => x !== d);
+                    delete s.horario_excecoes[d];
+                    continue;
+                }
+                if (!s.dias.includes(d)) s.dias = [...s.dias, d].sort();
+                const atual = s.horario_excecoes[d] || { abre: s.abre, fecha: s.fecha };
+                const novo = {
+                    abre: isTime(ex.abre) ? ex.abre : atual.abre,
+                    fecha: isTime(ex.fecha) ? (ex.fecha === "24:00" ? "23:59" : ex.fecha) : atual.fecha,
+                };
+                if (novo.abre === s.abre && novo.fecha === s.fecha) delete s.horario_excecoes[d];
+                else s.horario_excecoes[d] = novo;
+            }
+        }
     }
     // Fecha à meia-noite ou de madrugada ("das 16h até 00h", "até as 2h"):
     // não é horário invertido, é depois da meia-noite.
@@ -172,9 +261,25 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
     const SELF = /^(eu|eu mesm[oa]|eu propri[oa]|eu pr[óo]pri[oa]|o dono|a dona|dono|dona|voc[êe]|me|mim)$/i;
     mergeList(
         "profissionais",
-        (patch.profissionais || []).map((p) => (p?.nome && SELF.test(String(p.nome).trim()) ? { ...p, nome: OWNER_TOKEN } : p)),
-        ["especialidade", "horario"]
+        (patch.profissionais || []).map((p) => {
+            const q = p?.nome && SELF.test(String(p.nome).trim()) ? { ...p, nome: OWNER_TOKEN } : { ...p };
+            // "faz": só os serviços que existem na ficha (a IA não inventa serviço)
+            if (Array.isArray(q.faz)) {
+                const conhecidos = s.servicos.map((x) => x.nome);
+                q.faz = [...new Set(q.faz.map((n) => conhecidos.find((c) => normalize(c) === normalize(n)) || conhecidos.find((c) => normalize(c).includes(normalize(n)) || normalize(n).includes(normalize(c)))).filter(Boolean))];
+                if (!q.faz.length) delete q.faz;
+            }
+            return q;
+        }),
+        ["especialidade", "horario", "faz"]
     );
+    if (s.profissionais.some((p) => p.faz?.length)) s.todas_fazem_tudo ??= false;
+    // "tira a Ana", "não faço mais pé": remove pelo nome (serviço, produto ou profissional)
+    for (const nome of Array.isArray(patch.remover) ? patch.remover : []) {
+        const alvo = normalize(nome);
+        if (!alvo) continue;
+        for (const key of ["servicos", "produtos", "profissionais"]) s[key] = s[key].filter((x) => normalize(x.nome === OWNER_TOKEN ? "" : x.nome) !== alvo);
+    }
     for (const f of patch.faq || []) {
         if (f?.pergunta && f?.resposta) s.faq.push({ pergunta: String(f.pergunta), resposta: String(f.resposta) });
     }
@@ -286,18 +391,48 @@ export function fieldPlan(sheet, channel = "site") {
         }
     );
     if (!byProducts) {
+        /*
+         * EQUIPE, em três passos (antes: "tenho muitas profissionais" encerrava o
+         * assunto sem nomes, e o bot não sabia com quem marcar):
+         *   1. os NOMES de quem atende (ter equipe sem nomes NÃO conta como respondido);
+         *   2. quem faz o quê (todas fazem tudo, ou alguma só alguns serviços);
+         *   3. como marcar: a cliente escolhe, o bot pega quem estiver livre, ou o dono distribui.
+         */
         const equipe = palpite.equipe;
+        const temEquipe = sheet.trabalha_sozinho === false || equipe > 1;
         plan.push({
             key: "profissionais",
-            done: sheet.trabalha_sozinho !== null || sheet.profissionais.length > 0 || !!sheet.skipped.profissionais,
+            done: sheet.trabalha_sozinho === true || sheet.profissionais.length > 0 || !!sheet.skipped.profissionais,
             topic: /equipe|profission|funcion|nome|sozinh|quem|barbeir|atend/i,
-            goal: equipe
-                ? `Ele já disse que são ${equipe} profissionais: NÃO pergunte se atende sozinho. Peça os nomes de quem atende e, se não for o horário da casa, quando cada um atende.`
+            goal: temEquipe
+                ? `Ele já disse que tem equipe${equipe ? ` (${equipe} profissionais)` : ""}: NÃO pergunte se atende sozinho. Peça os NOMES de quem atende (e se ele mesmo também atende). Explique em meia frase que é para o assistente marcar com a pessoa certa.`
                 : "Perguntar se ele atende sozinho ou se tem equipe (e os nomes de quem atende).",
-            fallback: equipe
-                ? `Você comentou que são ${equipe} profissionais: quais os nomes deles? Se algum atende em horário diferente, me conta também.`
+            fallback: temEquipe
+                ? `Para eu marcar com a pessoa certa: quais os nomes de quem atende${equipe ? ` (você comentou que são ${equipe} profissionais)` : ""}? Se você também atende, me fala.`
                 : "Você atende sozinho(a) ou tem mais profissionais? Se tiver, quais os nomes?",
         });
+        if (sheet.profissionais.length >= 2) {
+            const servs = sheet.servicos.map((x) => x.nome);
+            const nomes = sheet.profissionais.map((p) => professionalName(p, sheet));
+            if (servs.length > 1) {
+                plan.push({
+                    key: "equipe_servicos",
+                    done: sheet.todas_fazem_tudo !== null || sheet.profissionais.some((p) => p.faz?.length) || !!sheet.skipped.equipe_servicos,
+                    topic: /servi[çc]o|faz|todas|todos|alguma|algum|cada|s[óo]/i,
+                    goal: `Perguntar se todos da equipe (${nomes.join(", ")}) fazem todos os serviços (${servs.join(", ")}) ou se alguém faz só alguns. Dê um exemplo com um nome real da equipe.`,
+                    fallback: `Todo mundo faz todos os serviços, ou alguém faz só alguns? Ex.: "${nomes.find((n) => n !== "Dono(a)") || nomes[0]} só faz ${servs[0]}".`,
+                    sugestoes: ["Todos fazem tudo", "Tem quem faça só alguns"],
+                });
+            }
+            plan.push({
+                key: "escolha_profissional",
+                done: !!sheet.escolha_profissional || !!sheet.skipped.escolha_profissional,
+                topic: /escolh|livre|decid|marc|agend|prefer/i,
+                goal: "Perguntar como o assistente deve marcar: (1) o cliente escolhe o profissional, (2) o assistente marca com quem estiver livre e faz o serviço, ou (3) o assistente reserva o horário e o dono decide quem atende. Uma pergunta só, com as 3 opções.",
+                fallback: "Na hora de marcar, como prefere: o cliente escolhe com quem quer, o assistente marca com quem estiver livre, ou ele reserva o horário e você decide quem atende?",
+                sugestoes: ["O cliente escolhe", "Quem estiver livre", "Eu decido quem atende"],
+            });
+        }
     }
     plan.push(
         { key: "pagamentos", done: sheet.pagamentos.length > 0, topic: /pag|pix|cart[ãa]o|dinheiro/i, goal: "Perguntar as formas de pagamento aceitas.", fallback: "Quais formas de pagamento vocês aceitam?" },
@@ -364,6 +499,13 @@ export function fieldPlan(sheet, channel = "site") {
             fallback: "E qual o seu melhor e-mail?",
         }
     );
+    // o dono pediu no resumo para mudar este campo: volta a ser perguntado
+    const reaberto = sheet.reabrir && plan.find((f) => f.key === sheet.reabrir);
+    if (reaberto) {
+        reaberto.done = false;
+        reaberto.goal = `O dono está revendo o resumo e pediu para mudar isto. NÃO pergunte do zero: o que já está anotado está no contexto; pergunte só o que muda. ${reaberto.goal}`;
+        reaberto.fallback = `Claro! Como fica ${O_QUE_MUDA[reaberto.key] || "isso"}? Pode mandar só o que muda.`;
+    }
     return plan;
 }
 
@@ -466,13 +608,31 @@ export function buildSummary(sheet) {
         for (const p of sheet.produtos.slice(0, 20)) lines.push(`• ${p.nome}: ${brl(p.preco)}`);
         if (sheet.produtos.length > 20) lines.push(`• ... e mais ${sheet.produtos.length - 20}`);
     }
-    lines.push(`\n🕐 ${sheet.dias.map((d) => DAY[d]).join(", ")}, das ${sheet.abre} às ${sheet.fecha}`);
+    const excecoes = excecoesValidas(sheet);
+    const normais = sheet.dias.filter((d) => !excecoes.some(([x]) => x === d));
+    lines.push(
+        `\n🕐 ${[
+            normais.length ? `${normais.map((d) => DAY[d]).join(", ")}, das ${sheet.abre} às ${sheet.fecha}` : "",
+            ...excecoes.map(([d, h]) => `${DAY[d]}, das ${h.abre} às ${h.fecha}`),
+        ].filter(Boolean).join("; ")}`
+    );
     if (sheet.endereco) lines.push(`📍 ${sheet.endereco}`);
-    if (sheet.profissionais.length) lines.push(`👥 Equipe: ${sheet.profissionais.map((p) => professionalName(p, sheet)).join(", ")}`);
+    if (sheet.profissionais.length) {
+        lines.push(`👥 Equipe: ${sheet.profissionais.map((p) => professionalName(p, sheet) + (fazSoAlguns(p, sheet) ? ` (só ${p.faz.join(", ")})` : "")).join(", ")}`);
+        if (sheet.escolha_profissional) lines.push(`🗓️ Ao marcar: ${ESCOLHAS[sheet.escolha_profissional]}`);
+    }
     lines.push(`💳 ${sheet.pagamentos.join(", ")}${sheet.exige_sinal ? " · exige sinal" : ""}`);
     if (sheet.cancelamento) lines.push(`⏱️ Regras: ${sheet.cancelamento}`);
-    for (const [k, v] of Object.entries(sheet.extras)) lines.push(`ℹ️ ${v}`);
+    for (const [k, v] of Object.entries(sheet.extras)) {
+        // já aparece estruturado acima (lista de produtos, equipe com quem faz o quê)
+        if (k === "vendeProdutos" && sheet.produtos.length) continue;
+        if (k === "profissionalPorServico" && sheet.profissionais.length) continue;
+        // "Não" solto não diz nada: mostra junto a pergunta (sem os exemplos entre parênteses)
+        const pergunta = (profileOf(sheet).perguntasExtras || []).find((e) => e.campo === k)?.pergunta?.replace(/\s*\([^)]*\)/g, "");
+        lines.push(`ℹ️ ${pergunta ? `${pergunta} ${v}` : v}`);
+    }
     lines.push(`💬 Tom: ${sheet.tom}`);
+    if (sheet.instrucoes?.length) lines.push(`📝 Seus pedidos ao assistente:\n${sheet.instrucoes.map((i) => `• ${i}`).join("\n")}`);
     if (sheet.aviso_telefone) lines.push(`🔔 Avisos de atendimento humano: ${sheet.aviso_telefone}`);
     const plan = planFor(sheet);
     if (plan.priceBRL) {
@@ -504,6 +664,14 @@ export function sheetToClientConfig(sheet) {
         ids.add(v);
         return v;
     };
+    const services = sheet.servicos.map((s) => ({
+        id: uid(s.nome),
+        name: s.nome,
+        category: "Serviços",
+        price: Number(s.preco),
+        duration: Number(s.duracao_min),
+        ...(s.descricao ? { description: s.descricao } : {}),
+    }));
 
     return {
         id,
@@ -530,21 +698,19 @@ export function sheetToClientConfig(sheet) {
             terms: profile.termos,
             focus: sheet.dificuldades || null,
             restrictions: sheet.proibicoes || null,
+            instructions: sheet.instrucoes?.length ? sheet.instrucoes : undefined,
             faq: [...sheet.faq, ...extrasFaq],
         },
         schedule: {
             hours: { start: sheet.abre, end: sheet.fecha },
             days: sheet.dias,
             interval: 30,
+            // dias com horário diferente (ex.: sábado até 14h)
+            ...(excecoesValidas(sheet).length
+                ? { byDay: Object.fromEntries(excecoesValidas(sheet).map(([d, h]) => [d, { start: h.abre, end: h.fecha }])) }
+                : {}),
         },
-        services: sheet.servicos.map((s) => ({
-            id: uid(s.nome),
-            name: s.nome,
-            category: "Serviços",
-            price: Number(s.preco),
-            duration: Number(s.duracao_min),
-            ...(s.descricao ? { description: s.descricao } : {}),
-        })),
+        services,
         products: sheet.produtos.map((p) => ({
             id: uid(p.nome),
             name: p.nome,
@@ -553,7 +719,22 @@ export function sheetToClientConfig(sheet) {
             ...(p.categoria ? { category: p.categoria } : {}),
         })),
         professionals: sheet.profissionais.length
-            ? { enabled: true, allowChoice: true, list: sheet.profissionais.map((p) => ({ name: professionalName(p, sheet), ...(p.especialidade ? { specialty: p.especialidade } : {}) })) }
+            ? (() => {
+                  const mode = sheet.escolha_profissional || "cliente";
+                  const idDoServico = (nome) => services.find((s) => normalize(s.name) === normalize(nome))?.id;
+                  return {
+                      enabled: true,
+                      mode,
+                      allowChoice: mode === "cliente",
+                      list: sheet.profissionais.map((p) => ({
+                          name: professionalName(p, sheet),
+                          ...(p.especialidade ? { specialty: p.especialidade } : {}),
+                          ...(p.horario ? { hours: p.horario } : {}),
+                          // vazio = faz todos os serviços
+                          ...(fazSoAlguns(p, sheet) ? { services: p.faz.map(idDoServico).filter(Boolean) } : {}),
+                      })),
+                  };
+              })()
             : { enabled: false },
         upsell: { enabled: false },
         payments: { methods: sheet.pagamentos, requiresAdvance: sheet.exige_sinal === true },

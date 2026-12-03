@@ -1,3 +1,4 @@
+import { CAMPOS_DO_RESUMO } from "../services/onboarding/sheet.js";
 /**
  * Prompts do DAVE, o arquiteto de bots do BotAí.
  *
@@ -62,9 +63,12 @@ ${isFirst ? "- Comece se apresentando em 1 frase (você é o Dave, do BotAí, e 
   ["Sim, é barbearia", "Não, é outro ramo"]; "abre que dias?" → ["Segunda a sexta",
   "Segunda a sábado", "Todos os dias"]. Nunca invente nome, preço ou dado dele; quando a
   resposta é algo só dele (nomes, preços, endereço), use [].
+- "reacao": quando a última mensagem do dono merece, UM emoji de reação na mensagem dele (como um like no
+  WhatsApp): 👍 ❤️ 😂 😮 🙏 🎉 🔥 👏 😊 🙌. Ex.: deu um dado → 👍; contou algo bom → 🎉 ou 🔥; elogiou → ❤️;
+  brincou → 😂. Nem toda mensagem precisa: use null mais ou menos na metade das vezes.
 
 Responda SOMENTE este JSON, sem \`\`\`:
-{"confirmacao": "...", "pergunta": "...", "sugestoes": []}`;
+{"confirmacao": "...", "pergunta": "...", "sugestoes": [], "reacao": null}`;
 }
 
 /**
@@ -77,11 +81,18 @@ export function buildDaveExtractionPrompt({ sheet, question, profile, stage, pal
 PERGUNTA QUE FOI FEITA: "${clean(question)}"
 ${palpite ? `A PERGUNTA PEDIA PARA CONFIRMAR: ${palpite.campo} = "${clean(palpite.valor)}". Se o dono confirmou ("sim", "isso", "óbvio", "claro"), use "confirmou": true; se corrigiu, devolva o valor correto no campo.\n` : ""}
 ITENS JÁ ANOTADOS (use o mesmo nome se a resposta falar de um deles): ${[...sheet.servicos, ...sheet.produtos].map((i) => i.nome).join(" | ") || "nenhum"}
+${sheet.profissionais?.length ? `EQUIPE JÁ ANOTADA: ${sheet.profissionais.map((p) => `${p.nome} (${p.faz?.length ? `faz: ${p.faz.join(", ")}` : "faz tudo"})`).join(" | ")}
+- Em "profissionais", "faz" é a lista COMPLETA do que a pessoa faz depois desta resposta: "a Bruna faz pé também" → some ao que ela já faz; "a Bruna só faz pé" → só pé; "a Bruna faz tudo" → todos os serviços.\n` : ""}
 ${sheet.palpites?.produtos?.length ? `PRODUTOS QUE ELE VENDE (vão em "produtos", nunca em "servicos"; produto não tem duração): ${sheet.palpites.produtos.join(", ")}\n` : ""}- Serviço é o que se FAZ no cliente e tem duração (corte, barba, consulta). Produto é o que se VENDE (cera, pomada, shampoo, ração).
 
 IMPORTANTE: devolva SÓ o que está NA RESPOSTA abaixo. Não repita dados já anotados.
 MAS extraia TUDO que a resposta trouxer, mesmo que não seja o assunto da pergunta: se perguntamos a duração do "Corte" e ele respondeu "barba 80 reais", devolva também o serviço Barba com preço 80. Nada que o dono disser pode ser jogado fora.
-${stage === "resumo" ? "\nO DONO ESTÁ VENDO O RESUMO FINAL. Se ele aprovou (ok, certo, pode criar, sim, perfeito), use \"confirmou_resumo\": true. Se pediu mudança, extraia o dado corrigido normalmente e use \"confirmou_resumo\": false.\n" : ""}
+${stage === "resumo" || stage === "test-drive" ? `
+${stage === "resumo" ? "O DONO ESTÁ VENDO O RESUMO FINAL." : "O DONO ESTÁ TESTANDO O ASSISTENTE PRONTO."} Se ele aprovou (ok, certo, pode criar, sim, perfeito), use "confirmou_resumo": true.
+Se pediu mudança: extraia o dado corrigido normalmente e use "confirmou_resumo": false.
+Se ele disse O QUE quer mudar mas não o valor novo (ex.: "você não sabe o nome das minhas atendentes" → "mudar": "profissionais"; "o preço tá errado" → "mudar": "itens"), use "mudar" com UM destes campos: ${CAMPOS_DO_RESUMO.join(", ")}. Se ele NÃO disse o quê ("quero mudar uma coisa", "não gostei"), NÃO use "mudar": devolva só "confirmou_resumo": false.
+Se ele pediu um jeito de o assistente se comportar ("não fala de desconto", "seja mais direto", "sempre pergunte o nome"), coloque em "instrucoes" (uma frase curta).
+` : ""}
 RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o resto):
 {
   "empresa": "nome do negócio",
@@ -96,9 +107,15 @@ RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o res
   "dias": [números dos dias],
   "abre": "HH:MM",
   "fecha": "HH:MM",
+  "horario_excecoes": [{"dias": [números dos dias], "abre": "HH:MM", "fecha": "HH:MM", "fechado": true se nesses dias não abre}],
   "endereco": "endereço completo, ou 'Atendimento online' / 'Atendimento a domicílio'",
   "trabalha_sozinho": true/false,
-  "profissionais": [{"nome": "...", "especialidade": "opcional", "horario": "dias/horas, se for diferente do horário da casa"}],
+  "profissionais": [{"nome": "...", "especialidade": "opcional", "faz": ["serviços que ESSA pessoa faz, se ele disser"], "horario": "dias/horas, se for diferente do horário da casa"}],
+  "todas_fazem_tudo": true/false (todos da equipe fazem todos os serviços?),
+  "escolha_profissional": "cliente" (o cliente escolhe com quem) | "livre" (marca com quem estiver livre) | "dono" (reserva o horário e o dono decide quem atende),
+  "remover": ["nomes de serviços, produtos ou pessoas que ele mandou TIRAR"],
+  "mudar": "campo que ele quer mudar sem dizer o valor novo",
+  "instrucoes": "como o assistente deve se comportar, se ele pedir",
   "equipe_tamanho": número de profissionais, se ele disser quantos são (ex.: "somos 5 barbeiros" → 5),
   "pagamentos": ["PIX", "Cartão", "Dinheiro", ...],
   "exige_sinal": true/false,
@@ -118,6 +135,7 @@ RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o res
 REGRAS:
 - Dias: ${DAY_HELP}
 - Horas em 24h: "9h" → "09:00", "6 da tarde" → "18:00", "meio-dia" → "12:00".
+- Horário diferente só em ALGUNS dias ("sábado fecha às 14h", "seg a sex 9h às 19h e sábado até as 14h") → esses dias vão em "horario_excecoes" (ex.: [{"dias": [6], "fecha": "14:00"}]); "abre"/"fecha" são só o horário dos outros dias. Nunca mude "abre"/"fecha" da semana toda por causa de um dia só.
 - Preço em número: "50 conto" → 50, "R$ 39,90" → 39.9. Duração em minutos: "meia hora" → 30, "1h30" → 90.
 - Uma resposta pode trazer VÁRIOS dados: extraia todos (ex.: "corte 50 meia hora, barba 40 vinte min" → 2 serviços).
 - Se a resposta é sobre preço/duração de um item já anotado, devolva o item com o MESMO nome e os dados novos.
@@ -125,6 +143,7 @@ REGRAS:
 ${extras || "   (nenhuma)"}
 - Se o dono disser que não tem / não se aplica / quer pular ("não tenho", "nenhuma", "pula", "não"), use "pular": true
   (e, se fizer sentido, o valor correspondente, ex.: "trabalha_sozinho": true, "exige_sinal": false).
+- "tenho funcionárias", "sim, várias", "somos uma equipe" SEM nomes → "trabalha_sozinho": false (nunca invente nomes).
 - NUNCA invente: se não está na resposta, não coloque.
 - Responda SOMENTE o JSON, sem \`\`\`.`;
 }

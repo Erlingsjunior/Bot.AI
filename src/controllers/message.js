@@ -10,6 +10,7 @@ import { HandoffService, isHumanRequest } from "../services/handoff.js";
 import { semanticIndex } from "../services/semantic.js";
 import { avisaAgendamento, telefoneDeAvisos } from "../services/avisos.js";
 import { semMarcas } from "../services/decision.js";
+import { horasDaData } from "../config/horario.js";
 
 const SAFE_FALLBACK =
     "Desculpe, não tenho essa informação no momento. Posso ajudar com nossos serviços ou com um agendamento?";
@@ -403,7 +404,7 @@ export class MessageController {
                     clientId,
                     {
                         duration: totalDuration,
-                        hours: config.schedule?.hours,
+                        hours: horasDaData(config.schedule, extracted.data),
                         interval: config.schedule?.interval,
                     }
                 );

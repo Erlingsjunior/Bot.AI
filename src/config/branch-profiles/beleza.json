@@ -5,7 +5,6 @@
     "termos": { "service": "serviço", "action": "agendar" },
     "perguntasExtras": [
         { "campo": "vendeProdutos", "pergunta": "Além dos serviços, você vende produtos (shampoo, pomada, esmalte, kits...)?", "porque": "Se vende, o bot também informa e oferece produtos." },
-        { "campo": "profissionalPorServico", "pergunta": "Cada profissional faz todos os serviços, ou tem quem faça só alguns?", "porque": "Evita marcar o serviço com quem não faz." },
         { "campo": "atendeDomicilio", "pergunta": "Você atende a domicílio também, ou só no local?", "porque": "Muda endereço e regras de deslocamento." },
         { "campo": "precisaAvaliacao", "pergunta": "Algum serviço precisa de avaliação antes (ex.: química, coloração, procedimento)?", "porque": "O bot avisa antes de agendar." }
     ],
