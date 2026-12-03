@@ -1,4 +1,4 @@
-import { detectProfile, normalize } from "../branch-profiles.js";
+import { detectProfile, loadProfiles, normalize } from "../branch-profiles.js";
 import { PLANS, AUTOMATION_LIMITS, recommendPlan, firstPaymentBRL } from "../../config/plans.js";
 
 /**
@@ -39,6 +39,11 @@ export function emptySheet(site = {}) {
         aviso_telefone: site.aviso_telefone ? onlyDigits(site.aviso_telefone) : null,
         mensagens_dia: null,
         skipped: {},
+        // PALPITES: o que o Dave deduziu (nome da empresa, texto do site) mas o dono
+        // ainda não confirmou. Viram pergunta de confirmação, nunca dado definitivo.
+        palpites: {},
+        // MEMÓRIA: trechos importantes da conversa que não cabem em nenhum campo
+        notas: [],
     };
 }
 
@@ -63,8 +68,35 @@ const brl = (n) => `R$ ${Number(n).toFixed(2).replace(".", ",")}`;
 /** Pedidos de "assistente genérico" não são negócio (evita IA de graça) */
 const GENERIC_ASSISTANT = /\b(chatgpt|assistente geral|responder (qualquer|tudo)|qualquer (pergunta|assunto)|ia (geral|livre)|tirar qualquer d[uú]vida)\b/i;
 
+/**
+ * Ramo deduzido de um texto ("Barbearia do Mala" → "barbearia"): devolve a
+ * palavra-chave do perfil que apareceu (a mais específica), ou null.
+ */
+const escapeRegex = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function guessBranch(text) {
+    const t = normalize(text);
+    let best = null;
+    for (const profile of Object.values(loadProfiles())) {
+        if (profile.id === "generico") continue;
+        for (const ramo of profile.ramos || []) {
+            const key = normalize(ramo);
+            if (key && new RegExp(`\\b${escapeRegex(key)}`).test(t)) {
+                if (!best || key.length > normalize(best).length) best = ramo;
+            }
+        }
+    }
+    return best;
+}
+
+/** Tópico de uma pergunta livre: as palavras de 5+ letras dela */
+function topicFrom(pergunta) {
+    const words = normalize(pergunta).match(/[a-z]{5,}/g) || [];
+    return words.length ? new RegExp(words.map(escapeRegex).join("|"), "i") : null;
+}
+
 export function profileOf(sheet) {
-    return detectProfile(sheet.ramo || "");
+    return detectProfile(sheet.ramo || sheet.palpites?.ramo || "");
 }
 
 /** O perfil vende produtos em vez de agendar serviços? */
@@ -78,6 +110,15 @@ function productBased(profile) {
 /** Junta o que a IA extraiu da última resposta na ficha (sem apagar o que já existe) */
 export function mergeSheet(sheet, patch = {}, currentField = null) {
     const s = structuredClone(sheet);
+    s.palpites ||= {};
+    s.notas ||= [];
+    // memória: guarda trechos importantes sem repetir (no máximo 30)
+    for (const nota of Array.isArray(patch.notas) ? patch.notas : []) {
+        const n = String(nota || "").trim().slice(0, 200);
+        if (n && !s.notas.some((x) => normalize(x) === normalize(n))) s.notas.push(n);
+    }
+    if (s.notas.length > 30) s.notas = s.notas.slice(-30);
+    if (Number(patch.equipe_tamanho) > 1) s.palpites.equipe = Math.round(Number(patch.equipe_tamanho));
     const set = (k) => {
         if (patch[k] !== undefined && patch[k] !== null && patch[k] !== "") s[k] = patch[k];
     };
@@ -132,7 +173,7 @@ export function mergeSheet(sheet, patch = {}, currentField = null) {
     mergeList(
         "profissionais",
         (patch.profissionais || []).map((p) => (p?.nome && SELF.test(String(p.nome).trim()) ? { ...p, nome: OWNER_TOKEN } : p)),
-        ["especialidade"]
+        ["especialidade", "horario"]
     );
     for (const f of patch.faq || []) {
         if (f?.pergunta && f?.resposta) s.faq.push({ pergunta: String(f.pergunta), resposta: String(f.resposta) });
@@ -165,73 +206,112 @@ export function fieldPlan(sheet, channel = "site") {
             ? ` Se forem muitos itens (mais de 8), diga que ele pode baixar o modelo de planilha "${catalogs[0][1].titulo}" no site, preencher e enviar.`
             : "";
     const itemWord = byProducts ? "produtos" : "serviços";
+    const palpite = sheet.palpites || {};
+    const servCitados = (palpite.servicos || []).slice(0, 6).join(", ");
+    const prodCitados = (palpite.produtos || []).slice(0, 6).join(", ");
+    const citados = byProducts ? [servCitados, prodCitados].filter(Boolean).join(", ") : servCitados;
 
     const plan = [
-        { key: "empresa", done: !!sheet.empresa, goal: "Perguntar o nome da empresa/negócio.", fallback: "Qual é o nome do seu negócio?" },
+        { key: "empresa", done: !!sheet.empresa, topic: /nome/i, goal: "Perguntar o nome da empresa/negócio.", fallback: "Qual é o nome do seu negócio?" },
         {
             key: "whatsapp",
             done: onlyDigits(sheet.whatsapp).length >= 10,
+            topic: /whats|n[úu]mero|celular/i,
             goal: "Pedir o número de WhatsApp (com DDD) em que o bot vai atender os clientes.",
             fallback: "Em qual número de WhatsApp (com DDD) o bot vai atender seus clientes?",
         },
-        { key: "ramo", done: !!sheet.ramo, goal: "Perguntar qual é o ramo/tipo do negócio (ex.: barbearia, pizzaria, clínica, loja).", fallback: "Qual é o ramo do seu negócio?" },
-        { key: "bot_nome", done: !!sheet.bot_nome, goal: "Perguntar que nome ele quer dar ao assistente virtual (dê 2 sugestões curtas).", fallback: "Que nome você quer dar ao seu assistente virtual?" },
+        palpite.ramo
+            ? {
+                  key: "ramo",
+                  done: !!sheet.ramo,
+                  palpite: { campo: "ramo", valor: palpite.ramo },
+                  topic: /ramo|tipo|neg[oó]cio|certo|mesmo|confirm/i,
+                  goal: `Pelo nome ("${sheet.empresa}") parece ser ${palpite.ramo}. NÃO pergunte o ramo do zero: só confirme, de um jeito natural (ex.: "${sheet.empresa}: é ${palpite.ramo} mesmo, certo?").`,
+                  fallback: `${sheet.empresa ? `${sheet.empresa}: ` : ""}é ${palpite.ramo} mesmo, certo?`,
+              }
+            : { key: "ramo", done: !!sheet.ramo, topic: /ramo|tipo|neg[oó]cio|segmento|faz|trabalha/i, goal: "Perguntar qual é o ramo/tipo do negócio (ex.: barbearia, pizzaria, clínica, loja).", fallback: "Qual é o ramo do seu negócio?" },
+        { key: "bot_nome", done: !!sheet.bot_nome, topic: /nome/i, goal: "Perguntar que nome ele quer dar ao assistente virtual (dê 2 sugestões curtas).", fallback: "Que nome você quer dar ao seu assistente virtual?" },
         {
             key: "itens",
             done: sheet.servicos.length + sheet.produtos.length > 0,
-            goal: `Pedir a lista de ${itemWord} que ele oferece, com preço${byProducts ? "" : " e duração"} de cada um.${catalogHint}`,
-            fallback: `Quais ${itemWord} você oferece? Pode mandar com o preço${byProducts ? "" : " e a duração"} de cada um.`,
+            topic: /servi[çc]o|produto|pre[çc]o|card[áa]pio|cat[áa]logo|oferece|vende|quanto/i,
+            goal: `Pedir a lista de ${itemWord} que ele oferece, com preço${byProducts ? "" : " e duração"} de cada um.${citados ? ` Ele já comentou: ${citados}. Cite isso e peça os preços${byProducts ? "" : " e as durações"}, em vez de perguntar do zero.` : ""}${!byProducts && prodCitados ? ` Ele também vende produtos (${prodCitados}): produto NÃO tem duração, só preço; pode pedir os preços deles junto.` : ""}${catalogHint}`,
+            fallback: citados
+                ? `Você comentou ${citados}. Me passa o preço${byProducts ? "" : " e quanto tempo leva"} de cada um?`
+                : !byProducts && prodCitados
+                  ? `Quais serviços você oferece, com o preço e o tempo de cada um? Se quiser, já manda o preço de ${prodCitados} também.`
+                  : `Quais ${itemWord} você oferece? Pode mandar com o preço${byProducts ? "" : " e a duração"} de cada um.`,
         },
     ];
 
     const incomplete = sheet.servicos.find((s) => s.preco == null || !(s.duracao_min > 0));
     if (incomplete) {
-        const falta = [incomplete.preco == null ? "o preço" : null, !(incomplete.duracao_min > 0) ? "quanto tempo leva" : null].filter(Boolean).join(" e ");
+        const semPreco = incomplete.preco == null;
+        const semTempo = !(incomplete.duracao_min > 0);
+        const falta = [semPreco ? "o preço" : null, semTempo ? "quanto tempo leva" : null].filter(Boolean).join(" e ");
+        const outros = sheet.servicos.filter((x) => x !== incomplete && (x.preco == null || !(x.duracao_min > 0))).map((x) => x.nome);
         plan.push({
             key: `item:${incomplete.nome}`,
             done: false,
-            goal: `Perguntar ${falta} de "${incomplete.nome}".`,
-            fallback: `E "${incomplete.nome}": qual ${falta.replace("o preço", "o preço")}?`,
+            topic: new RegExp(escapeRegex(normalize(incomplete.nome).split(/\s+/)[0]), "i"),
+            goal: `Perguntar ${falta} de "${incomplete.nome}".${outros.length ? ` Aproveite e peça o mesmo de ${outros.join(", ")} na mesma pergunta.` : ""}`,
+            fallback: !semPreco && semTempo && outros.length
+                ? `Quanto tempo leva cada um: ${[incomplete.nome, ...outros].join(", ")}?`
+                : semPreco && semTempo
+                  ? `E "${incomplete.nome}": qual o preço e quanto tempo leva?`
+                  : semPreco
+                    ? `Qual o preço de "${incomplete.nome}"?`
+                    : `E "${incomplete.nome}": quanto tempo leva?`,
         });
     }
     const productNoPrice = sheet.produtos.find((p) => p.preco == null);
     if (productNoPrice) {
-        plan.push({ key: `produto:${productNoPrice.nome}`, done: false, goal: `Perguntar o preço de "${productNoPrice.nome}".`, fallback: `Qual o preço de "${productNoPrice.nome}"?` });
+        plan.push({ key: `produto:${productNoPrice.nome}`, done: false, topic: new RegExp(escapeRegex(normalize(productNoPrice.nome).split(/\s+/)[0]), "i"), goal: `Perguntar o preço de "${productNoPrice.nome}".`, fallback: `Qual o preço de "${productNoPrice.nome}"?` });
     }
 
     plan.push(
         {
             key: "horario",
             done: sheet.dias.length > 0 && !!sheet.abre && !!sheet.fecha,
+            topic: /dia|hor[áa]rio|abre|funciona|atend/i,
             goal: "Perguntar os dias da semana e o horário de funcionamento (abre e fecha).",
             fallback: "Quais dias e em que horário vocês atendem?",
         },
         {
             key: "endereco",
             done: !!sheet.endereco || !!sheet.skipped.endereco,
+            topic: /endere[çc]o|onde|local|rua|fica/i,
             goal: "Perguntar o endereço completo (ou se atende online/a domicílio).",
             fallback: "Qual o endereço? (Se for online ou a domicílio, me avise.)",
         }
     );
     if (!byProducts) {
+        const equipe = palpite.equipe;
         plan.push({
             key: "profissionais",
             done: sheet.trabalha_sozinho !== null || sheet.profissionais.length > 0 || !!sheet.skipped.profissionais,
-            goal: "Perguntar se ele atende sozinho ou se tem equipe (e os nomes de quem atende).",
-            fallback: "Você atende sozinho(a) ou tem mais profissionais? Se tiver, quais os nomes?",
+            topic: /equipe|profission|funcion|nome|sozinh|quem|barbeir|atend/i,
+            goal: equipe
+                ? `Ele já disse que são ${equipe} profissionais: NÃO pergunte se atende sozinho. Peça os nomes de quem atende e, se não for o horário da casa, quando cada um atende.`
+                : "Perguntar se ele atende sozinho ou se tem equipe (e os nomes de quem atende).",
+            fallback: equipe
+                ? `Você comentou que são ${equipe} profissionais: quais os nomes deles? Se algum atende em horário diferente, me conta também.`
+                : "Você atende sozinho(a) ou tem mais profissionais? Se tiver, quais os nomes?",
         });
     }
     plan.push(
-        { key: "pagamentos", done: sheet.pagamentos.length > 0, goal: "Perguntar as formas de pagamento aceitas.", fallback: "Quais formas de pagamento vocês aceitam?" },
+        { key: "pagamentos", done: sheet.pagamentos.length > 0, topic: /pag|pix|cart[ãa]o|dinheiro/i, goal: "Perguntar as formas de pagamento aceitas.", fallback: "Quais formas de pagamento vocês aceitam?" },
         {
             key: "sinal",
             done: sheet.exige_sinal !== null || byProducts,
+            topic: /sinal|antecip|adiant|confirmar/i,
             goal: "Perguntar se exige sinal/pagamento antecipado para confirmar.",
             fallback: "Vocês cobram algum sinal antecipado para confirmar o horário?",
         },
         {
             key: "cancelamento",
             done: !!sheet.cancelamento || !!sheet.skipped.cancelamento,
+            topic: /cancel|atras|desmarc|troca|devolu|regra/i,
             goal: `Perguntar se há regra de atraso, cancelamento${byProducts ? " ou troca/devolução" : ""} (pode responder que não tem).`,
             fallback: "Tem alguma regra de atraso ou cancelamento? (Se não tiver, tudo bem.)",
         }
@@ -243,37 +323,43 @@ export function fieldPlan(sheet, channel = "site") {
             goal: `Perguntar: ${ex.pergunta} (Motivo, se ajudar: ${ex.porque})`,
             fallback: ex.pergunta,
             extra: ex.campo,
+            topic: topicFrom(ex.pergunta),
         });
     }
     plan.push(
         {
             key: "tom",
             done: !!sheet.tom,
+            topic: /formal|descontra|jeito|tom|falar|emoji|conversar/i,
             goal: "Perguntar como o bot deve conversar com os clientes (mais formal ou descontraído, com ou sem emojis).",
             fallback: "Como o bot deve falar com seus clientes: mais formal ou descontraído?",
         },
         {
             key: "faq",
             done: sheet.faq.length > 0 || !!sheet.skipped.faq,
+            topic: /pergunt|d[úu]vida/i,
             goal: "Pedir as 2 ou 3 dúvidas que os clientes mais perguntam, com as respostas.",
             fallback: "Quais as 2 ou 3 perguntas que seus clientes mais fazem? Me mande com as respostas.",
         },
         {
             key: "volume",
             done: sheet.mensagens_dia > 0 || !!sheet.skipped.volume,
+            topic: /mensag|quant|dia/i,
             goal: "Perguntar, mais ou menos, quantas mensagens de clientes ele recebe por dia no WhatsApp (serve para indicar o plano certo).",
             fallback: "Mais ou menos quantas mensagens de clientes você recebe por dia no WhatsApp?",
         },
         {
             key: "avisos",
             done: onlyDigits(sheet.aviso_telefone).length >= 10 || !!sheet.skipped.avisos,
+            topic: /whats|n[úu]mero|celular|aviso|contato|e-?mail/i,
             goal: "Perguntar para qual WhatsApp (com DDD) enviar os avisos quando um cliente pedir para falar com uma pessoa (pode ser o número pessoal dele).",
             fallback: "Quando um cliente pedir para falar com uma pessoa, para qual WhatsApp (com DDD) eu mando o aviso? Pode ser o seu pessoal.",
         },
-        { key: "dono_nome", done: !!sheet.dono_nome, goal: "Pedir o nome completo do dono (para o cadastro).", fallback: "Para o cadastro: qual o seu nome completo?" },
+        { key: "dono_nome", done: !!sheet.dono_nome, topic: /nome/i, goal: "Pedir o nome completo do dono (para o cadastro).", fallback: "Para o cadastro: qual o seu nome completo?" },
         {
             key: "dono_email",
             done: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(sheet.dono_email || ""),
+            topic: /e-?mail/i,
             goal: "Pedir o e-mail do dono (para o cadastro e avisos).",
             fallback: "E qual o seu melhor e-mail?",
         }

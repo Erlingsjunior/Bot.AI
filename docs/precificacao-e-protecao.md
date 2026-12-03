@@ -30,7 +30,7 @@
 | Médio (~200/dia) | 6.000 | R$ 13 | R$ 222 | R$ 660 |
 | Grande (~500/dia) | 15.000 | R$ 32 | R$ 555 | R$ 1.650 |
 
-**Conclusão:** com mensalidade de R$ 120, a conta só fecha com folga no **Haiku 5.5** (ou no LLM local). Sonnet serve para clientes pequenos ou planos mais caros. Opus não fecha nesse preço. **A escolha do modelo é decisão do Erling**; o benchmark (`scripts/benchmark-llm.js`) mede a qualidade de cada opção antes.
+**Conclusão:** com mensalidade de entrada de R$ 149, a conta só fecha com folga no **Haiku 5.5** (ou no LLM local). Sonnet serve para clientes pequenos ou planos mais caros. Opus não fecha nesse preço. **A escolha do modelo é decisão do Erling**; o benchmark (`scripts/benchmark-llm.js`) mede a qualidade de cada opção antes.
 
 > O maior fator de custo é o **volume de mensagens**, não a complexidade. Por isso todo plano tem **limite de mensagens** e um preço por excedente.
 
@@ -54,36 +54,56 @@ O Dave já coleta tudo isso no onboarding, então o sistema **calcula a complexi
 
 | Pontos | Complexidade | Plano |
 |---|---|---|
-| 0–4 | Simples | Essencial |
-| 5–9 | Média | Profissional |
-| 10–14 | Alta | Avançado |
+| 0–4 | Simples | Bot |
+| 5–9 | Média | Bot + Agenda / Bot + Suíte |
+| 10–14 | Alta | Bot + Suíte IA |
 | 15+ | Sob medida | Proposta personalizada |
 
 ---
 
-## 3. Planos (proposta)
+## 3. Planos (aprovados em 02/12/2026)
 
-| | **Essencial** | **Profissional** | **Avançado** |
-|---|---|---|---|
-| **Mensalidade** | **R$ 120** | R$ 197 | R$ 397 |
-| Mensagens incluídas/mês | 2.000 | 6.000 | 15.000 |
-| Excedente | R$ 15 por +1.000 | R$ 12 por +1.000 | R$ 10 por +1.000 |
-| Catálogo | até 30 itens | até 80 itens | ilimitado (com busca) |
-| Profissionais na agenda | 1 | até 5 | ilimitado |
-| FAQ | até 20 | até 50 | + documentos |
-| Google Agenda | — | ✅ | ✅ |
-| Lembretes 24h | ✅ | ✅ | ✅ |
-| Áudio do cliente | — | — | ✅ |
-| Teste grátis | 7 dias (com o limite do plano) | 7 dias | 7 dias |
-
-### Margem estimada (cliente usando 100% do limite)
-| Plano | Receita | Custo IA (Haiku 5.5) | Taxa gateway (~5%) | **Margem** |
+| | **Bot** | **Bot + Agenda** | **Bot + Suíte** | **Bot + Suíte IA** |
 |---|---|---|---|---|
-| Essencial | R$ 120 | ~R$ 4 | ~R$ 6 | **~R$ 110 (92%)** |
-| Profissional | R$ 197 | ~R$ 13 | ~R$ 10 | **~R$ 174 (88%)** |
-| Avançado | R$ 397 | ~R$ 32 | ~R$ 20 | **~R$ 345 (87%)** |
+| **Mensalidade** | **R$ 149** | **R$ 249** | **R$ 397** | **R$ 597** |
+| Respostas do bot por mês | 2.000 | 3.000 | 5.000 | 10.000 |
+| Catálogo | até 30 itens | até 80 itens | até 300 itens | até 300 itens |
+| Profissionais incluídos | 1 | 3 | 5 | 10 (até 20 com extras) |
+| Lembretes de horário (WhatsApp) | — | 300 | 600 | 1.000 |
+| 📅 Agenda e ✅ Tarefas (Suíte) | — | ✅ | ✅ | ✅ |
+| 🏷️ Catálogo, 💰 Caixa, 👥 Clientes (Suíte) | — | — | ✅ | ✅ |
+| 🧠 Memória de cliente | — | — | dentro da conversa | ✅ + ganchos de recompra e aniversário |
+| Mensagens ativas de venda | — | — | — | 150 por mês |
+| 📱 App do celular · 🎨 tema e logo | — | ✅ | ✅ | ✅ |
+| IA no núcleo da Suíte | — | — | — | ✅ |
+| Teste grátis | 7 dias | 7 dias | 7 dias | 7 dias |
 
-*Com Sonnet 5.5, o Essencial no limite custaria ~R$ 75 de IA, deixando margem de ~R$ 39 (32%). Fora servidor, WhatsApp e suporte.*
+**Extras:** profissional a mais R$ 29 · +1.000 respostas R$ 39 · mensagens ativas além da franquia pelo custo da Meta + 20% · implantação assistida da Suíte (importar planilhas) R$ 297, opcional · plano anual com 2 meses grátis.
+
+Ids no código (`src/config/plans.js`): `bot`, `agenda`, `suite`, `suite_ia`, `premium`. Os ids antigos (`essencial`, `profissional`, `avancado`) continuam valendo e apontam para `bot`, `agenda` e `suite`.
+
+### Custo por cliente (no limite da franquia)
+
+Premissas: Claude Haiku 5.5 (US$ 0,10 / 0,50 por milhão de tokens), dólar a R$ 5,50, ~6.500 tokens por resposta com folga de 50% → **≈ R$ 0,007 por resposta**. Plataforma (Vercel Pro, Postgres, servidor do motor, domínio, Firebase) ≈ R$ 450/mês rateados. Gateway + impostos ≈ 11%. Suporte avaliado a R$ 100/hora.
+
+| Custo | Bot | Agenda | Suíte | Suíte IA |
+|---|---|---|---|---|
+| Tokens do bot | R$ 14 | R$ 21 | R$ 35 | R$ 70 |
+| IA no núcleo + memória | — | — | R$ 2 | R$ 10 |
+| Plataforma (rateio) | R$ 15 | R$ 20 | R$ 25 | R$ 30 |
+| WhatsApp (utilidade R$ 0,035; marketing R$ 0,32) | R$ 5 | R$ 11 | R$ 21 | R$ 83 |
+| Gateway + impostos | R$ 16 | R$ 27 | R$ 44 | R$ 66 |
+| Suporte | R$ 33 | R$ 50 | R$ 75 | R$ 100 |
+| **Custo total** | **R$ 83** | **R$ 129** | **R$ 202** | **R$ 359** |
+| **Margem** | **R$ 66 (44%)** | **R$ 120 (48%)** | **R$ 195 (49%)** | **R$ 238 (40%)** |
+
+- É o **teto**: com uso normal (metade da franquia) a margem passa de 55%.
+- **O maior custo é suporte, não IA.** O Dave criando sozinho e a Suíte autoexplicativa seguram a margem.
+- O rateio da plataforma cai com escala (100 clientes → ~R$ 5 cada).
+
+### Vale a pena para o cliente?
+
+Barbearia com 5 barbeiros, corte a R$ 45: o **Bot** se paga com 4 cortes no mês, o **Bot + Agenda** com 6, o **Bot + Suíte** com 9 e o **Bot + Suíte IA** com 14. Referência de mercado (out/2026): agendas como AppBarber (R$ 79,90 a ~R$ 220) e Trinks (~R$ 110 a ~R$ 299) cobram **só a agenda**, com WhatsApp à parte; aqui vem junto um atendente com IA que marca sozinho.
 
 > O trial de 7 dias também tem limite de mensagens. Sem isso, alguém pode criar contas grátis só para gastar a nossa IA.
 

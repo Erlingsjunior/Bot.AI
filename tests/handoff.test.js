@@ -25,10 +25,13 @@ test("reconhece pedidos de atendimento humano", () => {
 });
 
 test("plano recomendado pela complexidade e volume", () => {
-    assert.equal(recommendPlan({ items: 10, professionals: 1, messagesPerDay: 30 }), "essencial");
-    assert.equal(recommendPlan({ items: 50, professionals: 1, messagesPerDay: 30 }), "profissional");
-    assert.equal(recommendPlan({ items: 10, professionals: 3, messagesPerDay: 30 }), "profissional");
-    assert.equal(recommendPlan({ items: 10, professionals: 1, messagesPerDay: 300 }), "avancado");
+    assert.equal(recommendPlan({ items: 10, professionals: 1, messagesPerDay: 30 }), "bot");
+    assert.equal(recommendPlan({ items: 50, professionals: 1, messagesPerDay: 30 }), "agenda");
+    assert.equal(recommendPlan({ items: 10, professionals: 3, messagesPerDay: 30 }), "agenda");
+    assert.equal(recommendPlan({ items: 10, professionals: 5, messagesPerDay: 30 }), "suite");
+    assert.equal(recommendPlan({ items: 10, professionals: 1, messagesPerDay: 300 }), "suite_ia");
+    assert.equal(recommendPlan({ items: 10, professionals: 15, messagesPerDay: 30 }), "suite_ia");
+    assert.equal(recommendPlan({ items: 10, professionals: 25, messagesPerDay: 30 }), "premium");
     assert.equal(recommendPlan({ items: 1000, professionals: 1, messagesPerDay: 30 }), "premium");
 });
 

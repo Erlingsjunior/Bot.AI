@@ -26,10 +26,10 @@ O BotAí é **uma IA que cria IAs**: um **site** onde qualquer negócio (empresa
 5. **Teste grátis de 7 dias.** O bot já atende os clientes dela: conversa, tira dúvidas (FAQ), fala dos produtos, informa preços, agenda e marca compromissos.
    - **Pagamento só por PIX.** Ao fim dos 7 dias, o dono entra no site e paga o PIX.
    - **Fase de testes (atual, sem CNPJ e sem gateway):** `PAYMENT_MODE=simulado` — o botão "Pagar" confirma na hora e **nada é cobrado** (só para testar o fluxo). Alternativa `pix-manual`: O site mostra a chave PIX do Erling e o valor; o Erling confirma o recebimento num painel e o bot é liberado. Depois, com CNPJ ou gateway que aceite CPF, a confirmação passa a ser automática (webhook) sem mudar o resto.
-   - Primeiro pagamento: valor do plano **proporcional ao restante do primeiro mês** (o mês menos os 7 dias grátis; ex.: R$ 120 × 23/30 ≈ R$ 92). Depois, mensalidade cheia, também por PIX.
+   - Primeiro pagamento: valor do plano **proporcional ao restante do primeiro mês** (o mês menos os 7 dias grátis; ex.: R$ 149 × 23/30 ≈ R$ 114). Depois, mensalidade cheia, também por PIX.
    - **Não pagou, o bot desliga** (pausa; volta na hora em que o PIX cair). Avisos ao dono antes do vencimento.
    - **Cancelar é simplesmente não pagar.** Sem multa, sem fidelidade, sem restrição.
-6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 120** (plano Essencial). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Pagamento por PIX no site; sem pagamento, o bot pausa; pagou, volta na hora.
+6. **Cobrança.** Depois de 7 dias: assinatura mensal a partir de **R$ 149** (plano Bot). O preço sobe conforme a **complexidade** do bot e o **volume de mensagens**, calculados automaticamente (tabela em `docs/precificacao-e-protecao.md`). Pagamento por PIX no site; sem pagamento, o bot pausa; pagou, volta na hora.
 
 Cada bot é **individual**: configuração, dados, conversas e agenda isolados. Mas **todos rodam no nosso servidor**. O cliente usa o serviço e nunca recebe código.
 
@@ -216,7 +216,7 @@ O Dave **nunca recua**. Se o negócio passa dos limites abaixo, ele explica o **
 | Profissionais | até 20 |
 | Mensagens por dia | até 500 |
 | Pedidos de integração (ERP, CRM, API, sistema próprio), filiais/unidades, franquia, vários números, e-commerce | qualquer menção |
-Limites em `src/config/plans.js` (`AUTOMATION_LIMITS`). O plano (Essencial/Profissional/Avançado/Premium) é indicado pela tabela de complexidade (`recommendPlan`).
+Limites em `src/config/plans.js` (`AUTOMATION_LIMITS`). O plano (Bot/Bot + Agenda/Bot + Suíte/Bot + Suíte IA/Premium) é indicado pela tabela de complexidade (`recommendPlan`).
 
 ### Atendimento humano (cards)
 - Se alguém pedir para falar com uma pessoa (nos bots dos clientes ou com o Dave), o sistema cria um **card estruturado**: quem é, telefone, em que ponto parou, dados coletados, resumo da conversa e últimas mensagens. O card é enviado por WhatsApp para quem vai continuar: o **dono do negócio** (nos bots) ou a **equipe do BotAí** (no Dave, `ADMIN_PHONE`).

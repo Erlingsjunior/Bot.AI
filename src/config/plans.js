@@ -1,15 +1,49 @@
 /**
- * Planos e limites (ver docs/precificacao-e-protecao.md).
- * O JSON do cliente escolhe o plano com `plan: { id: "essencial" }` e pode
+ * Planos e limites (ver docs/precificacao-e-protecao.md, tabela aprovada em 02/12/2026).
+ * O JSON do cliente escolhe o plano com `plan: { id: "bot" }` e pode
  * sobrescrever limites com `plan: { messagesPerMonth: 3000 }`.
+ * Bot + Agenda, Bot + Suíte e Bot + Suíte IA abrem os módulos da Suíte T.I.Sunami.
  */
 export const PLANS = {
-    essencial: { name: "Essencial", priceBRL: 120, messagesPerMonth: 2000, maxItems: 30, maxProfessionals: 1 },
-    profissional: { name: "Profissional", priceBRL: 197, messagesPerMonth: 6000, maxItems: 80, maxProfessionals: 5 },
-    avancado: { name: "Avançado", priceBRL: 397, messagesPerMonth: 15000, maxItems: 300, maxProfessionals: 20 },
+    bot: {
+        name: "Bot", priceBRL: 149, messagesPerMonth: 2000, maxItems: 30, maxProfessionals: 1,
+        lembretesPorMes: 0, mensagensAtivasPorMes: 0, modulos: [],
+    },
+    agenda: {
+        name: "Bot + Agenda", priceBRL: 249, messagesPerMonth: 3000, maxItems: 80, maxProfessionals: 3,
+        lembretesPorMes: 300, mensagensAtivasPorMes: 0, modulos: ["agenda", "tarefas", "celular", "tema"],
+    },
+    suite: {
+        name: "Bot + Suíte", priceBRL: 397, messagesPerMonth: 5000, maxItems: 300, maxProfessionals: 5,
+        lembretesPorMes: 600, mensagensAtivasPorMes: 0,
+        modulos: ["agenda", "tarefas", "catalogo", "caixa", "clientes", "memoria-cliente", "celular", "tema"],
+    },
+    suite_ia: {
+        name: "Bot + Suíte IA", priceBRL: 597, messagesPerMonth: 10000, maxItems: 300, maxProfessionals: 10,
+        // com profissionais extras (R$ 29 cada) chega a 20
+        maxProfessionalsWithExtras: 20,
+        lembretesPorMes: 1000, mensagensAtivasPorMes: 150,
+        modulos: ["agenda", "tarefas", "catalogo", "caixa", "clientes", "memoria-cliente", "celular", "tema", "ia-nucleo", "ganchos-de-venda"],
+    },
     // Premium: sob medida, com especialista humano. Preço por proposta.
     premium: { name: "Premium", priceBRL: null, messagesPerMonth: Infinity, maxItems: Infinity, maxProfessionals: Infinity },
 };
+
+/** Ids antigos (Essencial/Profissional/Avançado) continuam valendo nos JSON já criados */
+export const PLAN_ALIASES = { essencial: "bot", profissional: "agenda", avancado: "suite" };
+
+/** Extras avulsos de qualquer plano pago */
+export const EXTRAS = {
+    profissionalBRL: 29, // por profissional além do incluído
+    respostas1000BRL: 39, // pacote de +1.000 respostas no mês
+    mensagemAtivaMargem: 0.2, // mensagens ativas além da franquia: custo da Meta + 20%
+    implantacaoSuiteBRL: 297, // opcional: importar planilhas de clientes e itens
+    mesesGratisNoAnual: 2,
+};
+
+export function planById(id) {
+    return PLANS[PLAN_ALIASES[id] || id] || null;
+}
 
 /**
  * Até onde o Dave cria sozinho. Passou disso, ele NÃO recua: explica o
@@ -27,11 +61,12 @@ export const AUTOMATION_LIMITS = {
 
 /** Plano recomendado pela complexidade e pelo volume (tabela de docs/precificacao-e-protecao.md) */
 export function recommendPlan({ items = 0, professionals = 0, messagesPerDay = 0 } = {}) {
-    const order = ["essencial", "profissional", "avancado"];
+    const order = ["bot", "agenda", "suite", "suite_ia"];
     const perMonth = messagesPerDay * 30;
     const fits = (id) => {
         const p = PLANS[id];
-        return items <= p.maxItems && professionals <= p.maxProfessionals && perMonth <= p.messagesPerMonth;
+        const maxProf = p.maxProfessionalsWithExtras || p.maxProfessionals;
+        return items <= p.maxItems && professionals <= maxProf && perMonth <= p.messagesPerMonth;
     };
     return order.find(fits) || "premium";
 }
@@ -64,6 +99,6 @@ export function firstPaymentBRL(plan) {
 export const PAYMENT_MODE = process.env.PAYMENT_MODE || "simulado";
 
 export function getPlanLimits(config) {
-    const base = PLANS[config?.plan?.id] || PLANS.essencial;
+    const base = planById(config?.plan?.id) || PLANS.bot;
     return { ...base, ...(config?.plan || {}) };
 }

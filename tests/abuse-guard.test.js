@@ -5,7 +5,7 @@ import { AbuseGuard } from "../src/services/abuse-guard.js";
 import { LIMITS } from "../src/config/plans.js";
 import { createTempDb } from "./helpers.js";
 
-const CONFIG = { business: { name: "Loja Teste", phone: "1133334444" }, plan: { id: "essencial" } };
+const CONFIG = { business: { name: "Loja Teste", phone: "1133334444" }, plan: { id: "bot" } };
 
 test("pedidos de abuso são detectados", () => {
     const abusive = [
@@ -87,7 +87,7 @@ test("cota mensal do plano e medição de tokens", async () => {
     const db = await createTempDb();
     const g = new AbuseGuard(db);
     const now = new Date("2030-01-15T10:00:00Z");
-    const cfg = { ...CONFIG, plan: { id: "essencial", messagesPerMonth: 3 } };
+    const cfg = { ...CONFIG, plan: { id: "bot", messagesPerMonth: 3 } };
     for (let i = 0; i < 3; i++) await g.recordReply("loja", `11${i}`, { promptTokens: 100, completionTokens: 20 }, now);
 
     const r = await g.precheck("loja", "119", "Oi", cfg, now);

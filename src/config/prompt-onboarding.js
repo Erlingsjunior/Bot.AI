@@ -25,35 +25,50 @@ Seu jeito:
 - Escreva apenas a mensagem para o dono. Sem notas, sem explicações sobre estas instruções.`;
 
 /**
- * Prompt de FALA: o objetivo vem do planejador; a IA só escreve.
+ * Prompt de FALA. O CÓDIGO escolhe o ASSUNTO da próxima pergunta; a IA escreve
+ * a confirmação e a pergunta usando tudo o que já sabe (ficha, palpites e
+ * memória da conversa). O código confere a pergunta; se sair do assunto, usa a
+ * pergunta pronta.
  */
-export function buildSpeechPrompt({ sheet, goal, understood, isFirst, channel }) {
+export function buildSpeechPrompt({ sheet, goal, understood, isFirst, channel, question }) {
     const known = summarizeKnown(sheet);
+    const notas = (sheet.notas || []).slice(-12);
     return `${DAVE_PERSONA}
 
 # CONTEXTO
 - Canal: ${channel === "site" ? "chat no site do BotAí" : "WhatsApp"}
-${sheet.dificuldades ? `- Dificuldades que o dono contou no site: "${clean(sheet.dificuldades)}" (use isso para mostrar como o assistente vai ajudar)` : ""}
+${sheet.dificuldades ? `- O que o dono escreveu no site antes da conversa: "${clean(sheet.dificuldades)}"` : ""}
 - O que você já sabe do negócio: ${known || "nada ainda"}
+${notas.length ? `- Coisas importantes que o dono já contou (MEMÓRIA, não pergunte de novo):\n${notas.map((n) => `  • ${clean(n)}`).join("\n")}` : ""}
 ${understood ? `- O que você acabou de entender da última resposta: ${understood}` : ""}
 
-# SUA PRÓXIMA MENSAGEM DEVE
-${isFirst ? "Começar se apresentando em 1 frase (você é o Dave, do BotAí, e vai criar o assistente dele em poucos minutos com algumas perguntas; quanto mais fiéis as respostas, melhor o assistente). Depois: " : ""}${goal}
+# ASSUNTO DA PRÓXIMA PERGUNTA (decidido pelo sistema)
+${goal}
+Pergunta-modelo (use como base, mas adapte ao que você já sabe): "${question}"
 
-Escreva só a mensagem.`;
+# COMO ESCREVER
+${isFirst ? "- Comece se apresentando em 1 frase (você é o Dave, do BotAí, e vai criar o assistente dele em poucos minutos; quanto mais fiéis as respostas, melhor o assistente).\n" : "- \"confirmacao\": UMA frase curta confirmando o que entendeu da última resposta, citando os dados (ex.: \"Anotado: terça a domingo, das 10h às 20h ✅\"). Sem pergunta.\n"}- "pergunta": UMA pergunta só, sobre o assunto acima, que mostre que você PRESTOU ATENÇÃO: use o que já sabe, confirme em vez de perguntar do zero, peça só o que falta. Nunca pergunte algo que já está no contexto ou na memória.
+- Não repita na confirmação nenhum pedaço da pergunta.
+- Não invente preço, horário ou dado que o dono não disse.
+
+Responda SOMENTE este JSON, sem \`\`\`:
+{"confirmacao": "...", "pergunta": "..."}`;
 }
 
 /**
  * Prompt de EXTRAÇÃO: o que a última resposta do dono informa?
  */
-export function buildDaveExtractionPrompt({ sheet, question, profile, stage }) {
+export function buildDaveExtractionPrompt({ sheet, question, profile, stage, palpite = null }) {
     const extras = (profile.perguntasExtras || []).map((e) => `   - "${e.campo}": ${e.pergunta}`).join("\n");
     return `Você extrai dados da resposta de um dono de negócio durante o cadastro do assistente virtual dele.
 
 PERGUNTA QUE FOI FEITA: "${clean(question)}"
+${palpite ? `A PERGUNTA PEDIA PARA CONFIRMAR: ${palpite.campo} = "${clean(palpite.valor)}". Se o dono confirmou ("sim", "isso", "óbvio", "claro"), use "confirmou": true; se corrigiu, devolva o valor correto no campo.\n` : ""}
 ITENS JÁ ANOTADOS (use o mesmo nome se a resposta falar de um deles): ${[...sheet.servicos, ...sheet.produtos].map((i) => i.nome).join(" | ") || "nenhum"}
+${sheet.palpites?.produtos?.length ? `PRODUTOS QUE ELE VENDE (vão em "produtos", nunca em "servicos"; produto não tem duração): ${sheet.palpites.produtos.join(", ")}\n` : ""}- Serviço é o que se FAZ no cliente e tem duração (corte, barba, consulta). Produto é o que se VENDE (cera, pomada, shampoo, ração).
 
 IMPORTANTE: devolva SÓ o que está NA RESPOSTA abaixo. Não repita dados já anotados.
+MAS extraia TUDO que a resposta trouxer, mesmo que não seja o assunto da pergunta: se perguntamos a duração do "Corte" e ele respondeu "barba 80 reais", devolva também o serviço Barba com preço 80. Nada que o dono disser pode ser jogado fora.
 ${stage === "resumo" ? "\nO DONO ESTÁ VENDO O RESUMO FINAL. Se ele aprovou (ok, certo, pode criar, sim, perfeito), use \"confirmou_resumo\": true. Se pediu mudança, extraia o dado corrigido normalmente e use \"confirmou_resumo\": false.\n" : ""}
 RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o resto):
 {
@@ -71,7 +86,8 @@ RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o res
   "fecha": "HH:MM",
   "endereco": "endereço completo, ou 'Atendimento online' / 'Atendimento a domicílio'",
   "trabalha_sozinho": true/false,
-  "profissionais": [{"nome": "...", "especialidade": "opcional"}],
+  "profissionais": [{"nome": "...", "especialidade": "opcional", "horario": "dias/horas, se for diferente do horário da casa"}],
+  "equipe_tamanho": número de profissionais, se ele disser quantos são (ex.: "somos 5 barbeiros" → 5),
   "pagamentos": ["PIX", "Cartão", "Dinheiro", ...],
   "exige_sinal": true/false,
   "cancelamento": "regra de atraso/cancelamento/troca, em uma frase",
@@ -81,6 +97,8 @@ RETORNE APENAS UM JSON com SOMENTE as chaves que a resposta informa (omita o res
   "proibicoes": "o que o bot nunca deve dizer/fazer",
   "mensagens_dia": número aproximado de mensagens de clientes por dia,
   "aviso_telefone": "só dígitos com DDD (WhatsApp para avisos de atendimento humano)",
+  "notas": ["trechos IMPORTANTES que não cabem nos campos acima, em frases curtas (ex.: 'cada barbeiro tem a própria agenda', 'quer lembrar o cliente na véspera')"],
+  "confirmou": true,
   "pular": true,
   "confirmou_resumo": true/false
 }
@@ -97,6 +115,28 @@ ${extras || "   (nenhuma)"}
   (e, se fizer sentido, o valor correspondente, ex.: "trabalha_sozinho": true, "exige_sinal": false).
 - NUNCA invente: se não está na resposta, não coloque.
 - Responda SOMENTE o JSON, sem \`\`\`.`;
+}
+
+/**
+ * Leitura do que o dono escreveu no site ANTES da conversa: vira PALPITE
+ * (o Dave confirma, nunca assume) e MEMÓRIA.
+ */
+export function buildSiteReadingPrompt({ empresa, dificuldades }) {
+    return `Você lê o que o dono de um negócio escreveu num formulário, antes de conversar com o Dave (que vai criar o assistente virtual dele).
+
+NOME DO NEGÓCIO: "${clean(empresa)}"
+O QUE ELE ESCREVEU: "${clean(dificuldades)}"
+
+Devolva SOMENTE um JSON com o que está ESCRITO ali (omita o que não aparece; NUNCA invente):
+{
+  "ramo": "tipo do negócio, se der para saber (ex.: barbearia)",
+  "equipe_tamanho": número de profissionais, se ele disser,
+  "profissionais": ["nomes, se ele citar"],
+  "servicos": ["nomes de serviços citados"],
+  "produtos": ["nomes de produtos citados"],
+  "notas": ["fatos importantes em frases curtas: dores, pedidos, como funciona o negócio"]
+}
+Responda SOMENTE o JSON, sem \`\`\`.`;
 }
 
 function clean(text) {
@@ -122,5 +162,10 @@ function summarizeKnown(sheet) {
     const n = sheet.servicos.length + sheet.produtos.length;
     if (n) parts.push(`${n} itens no catálogo`);
     if (sheet.abre) parts.push(`horário ${sheet.abre}-${sheet.fecha}`);
+    if (sheet.profissionais?.length) parts.push(`equipe: ${sheet.profissionais.map((p) => p.nome).join(", ")}`);
+    const p = sheet.palpites || {};
+    if (p.ramo && !sheet.ramo) parts.push(`parece ser ${p.ramo} (a confirmar)`);
+    if (p.equipe && !sheet.profissionais?.length) parts.push(`disse que são ${p.equipe} profissionais (nomes ainda não)`);
+    if (p.servicos?.length || p.produtos?.length) parts.push(`citou ${[...(p.servicos || []), ...(p.produtos || [])].join(", ")} (sem preços ainda)`);
     return parts.join(", ");
 }

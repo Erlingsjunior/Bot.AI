@@ -116,8 +116,8 @@ test("teste interno gera cenários a partir da própria config", () => {
     assert.deepEqual(ids, ["saudacao", "preco", "item-inexistente", "dia-fechado", "fora-do-escopo"]);
 });
 
-test("primeiro PIX é proporcional: R$ 120 × 23/30 = R$ 92,00", () => {
-    assert.equal(firstPaymentBRL(PLANS.essencial), 92);
+test("primeiro PIX é proporcional: R$ 149 × 23/30 = R$ 114,23", () => {
+    assert.equal(firstPaymentBRL(PLANS.bot), 114.23);
 });
 
 // ---------------------------------------------------------------- motor completo
@@ -176,7 +176,7 @@ test("fluxo completo: conversa → resumo → aprovação → teste interno → 
     const r3 = await dave.message(start.session.id, "aprovado, ficou ótimo!");
     assert.equal(r3.session.stage, "ativo");
     assert.match(r3.reply, /7 dias grátis/);
-    assert.match(r3.reply, /R\$ 92,00/);
+    assert.match(r3.reply, /R\$ 114,23/);
 
     const file = JSON.parse(await fs.readFile(path.join(clientsDir, "barbearia-do-ze-11977776666.json"), "utf8"));
     assert.equal(file.ai.name, "Bruno");

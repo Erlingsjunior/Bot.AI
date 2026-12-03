@@ -3,11 +3,12 @@ import path from "path";
 import { randomUUID } from "crypto";
 import {
     emptySheet, mergeSheet, nextStep, progress, buildSummary, sheetToClientConfig, profileOf, onlyDigits,
-    premiumSignals, planFor,
+    premiumSignals, planFor, guessBranch,
 } from "./sheet.js";
 import { HandoffService, isHumanRequest } from "../handoff.js";
 import { compactSheet } from "../../config/prompt-onboarding.js";
-import { buildSpeechPrompt, buildDaveExtractionPrompt } from "../../config/prompt-onboarding.js";
+import { buildSpeechPrompt, buildDaveExtractionPrompt, buildSiteReadingPrompt } from "../../config/prompt-onboarding.js";
+import { normalize } from "../branch-profiles.js";
 import { importCatalog, formatReport } from "../catalog.js";
 import { runBotQa } from "../bot-qa.js";
 import { PromptBuilder } from "../../config/prompt-builder.js";
@@ -101,6 +102,7 @@ export class DaveEngine {
             testdrive: [],
         };
         this.sessions()[session.id] = session;
+        await this.readSite(session);
         const reply = await this.advance(session, { isFirst: true });
         await this.save();
         return { session: this.view(session), reply };
@@ -126,6 +128,10 @@ export class DaveEngine {
             // "Já falei!": procura a resposta em tudo que o dono já escreveu
             const reclamou = ALREADY_SAID.test(text) && session.stage === "coletando";
             const patch = reclamou ? await this.recover(session) : await this.extract(session, text);
+            separaProdutos(patch, session.sheet);
+            // "sim, é barbearia": o palpite confirmado vira dado da ficha
+            const palpite = session.step?.palpite;
+            if (palpite && patch.confirmou === true && !patch[palpite.campo]) patch[palpite.campo] = palpite.valor;
             this.applyResets(session); // limpa o campo com problema ANTES de juntar a correção
             session.sheet = mergeSheet(session.sheet, patch, session.step?.key);
             if (reclamou) {
@@ -271,31 +277,57 @@ ${buildSummary(session.sheet)}`;
     }
 
     /**
-     * Fala do Dave = confirmação (IA) + pergunta do ROTEIRO (código).
-     * A IA nunca escolhe a pergunta: antes ela improvisava perguntas fora do
-     * roteiro ("quais os 5 itens?") e a resposta do dono sobrescrevia a ficha.
+     * Fala do Dave = confirmação + pergunta, as duas escritas pela IA.
+     * O CÓDIGO escolhe o assunto (planejador) e CONFERE a pergunta: uma só, sobre
+     * aquele assunto, sem preço inventado. Saiu disso, vale a pergunta pronta.
+     * (Antes a IA improvisava perguntas fora do roteiro e bagunçava a ficha.)
      */
     async speak(session, step, { isFirst, understood }) {
         const question = step.fallback;
-        const goal = isFirst
-            ? `Apresente-se em UMA frase, sem fazer pergunta. Logo depois o sistema vai perguntar: "${question}"`
-            : `Escreva UMA frase curta confirmando o que você entendeu da última resposta do dono (cite os dados, ex.: "Anotado: quarta a domingo, das 16h à meia-noite ✅"). Se não veio dado novo, uma frase simpática de transição. NÃO faça pergunta nenhuma: logo depois o sistema vai perguntar: "${question}"`;
-        const prompt = buildSpeechPrompt({ sheet: session.sheet, goal, understood, isFirst, channel: session.channel });
+        const prompt = buildSpeechPrompt({ sheet: session.sheet, goal: step.goal, understood, isFirst, channel: session.channel, question });
         const r = await this.llm.chat(
-            [{ role: "system", content: prompt }, ...session.history.slice(-6)],
-            { maxTokens: 200, temperature: 0.4, reasoningEffort: this.reasoning }
+            [{ role: "system", content: prompt }, ...session.history.slice(-8)],
+            { maxTokens: 300, temperature: 0.4, reasoningEffort: this.reasoning }
         );
-        let ack = String(r.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
-        // tira qualquer pergunta que a IA tenha feito mesmo assim
-        ack = ack
-            .split(/(?<=[.!?…✅])\s+|\n+/)
-            .filter((frase) => frase.trim() && !frase.includes("?"))
-            .join(" ")
-            .trim();
-        if (r.error || !ack || ack.length > 280 || /\bR\$/.test(ack)) {
+        const raw = String(r.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
+        const data = r.error ? null : parseJson(raw);
+
+        const pergunta = data && questionOk(data.pergunta, step) ? String(data.pergunta).trim() : question;
+        let ack = cleanAck(data ? data.confirmacao : raw, [question, pergunta]);
+        if (r.error || !ack || ack.length > 280 || !pricesKnown(ack, session.sheet)) {
             ack = isFirst ? "Oi! Eu sou o Dave, do BotAí, e vou criar seu assistente em poucos minutos." : understood ? "Anotado ✅" : "";
         }
-        return ack ? `${ack}\n\n${question}` : question;
+        return ack ? `${ack}\n\n${pergunta}` : pergunta;
+    }
+
+    /**
+     * O que o dono escreveu no site antes da conversa vira PALPITE (o Dave
+     * confirma, nunca assume) e MEMÓRIA. Ex.: "Barbearia do Mala" → é barbearia?
+     */
+    async readSite(session) {
+        const sheet = session.sheet;
+        sheet.palpites ||= {};
+        sheet.notas ||= [];
+        const ramo = guessBranch(sheet.empresa || "");
+        if (ramo) sheet.palpites.ramo = ramo;
+        if (!String(sheet.dificuldades || "").trim()) return;
+
+        const r = await this.llm.chat(
+            [
+                { role: "system", content: buildSiteReadingPrompt({ empresa: sheet.empresa || "", dificuldades: sheet.dificuldades }) },
+                { role: "user", content: "Leia o formulário e devolva o JSON." },
+            ],
+            { maxTokens: 500, temperature: 0.1, reasoningEffort: this.reasoning }
+        );
+        const data = r.error ? null : parseJson(r.content);
+        if (!data) return;
+        const nomes = (v) => (Array.isArray(v) ? v : []).map((x) => String(x?.nome ?? x ?? "").trim().slice(0, 60)).filter(Boolean).slice(0, 10);
+        if (!sheet.palpites.ramo && data.ramo) sheet.palpites.ramo = String(data.ramo).trim().toLowerCase().slice(0, 60);
+        if (Number(data.equipe_tamanho) > 1) sheet.palpites.equipe = Math.round(Number(data.equipe_tamanho));
+        if (nomes(data.servicos).length) sheet.palpites.servicos = nomes(data.servicos);
+        if (nomes(data.produtos).length) sheet.palpites.produtos = nomes(data.produtos);
+        if (nomes(data.profissionais).length) sheet.palpites.profissionais = nomes(data.profissionais);
+        session.sheet = mergeSheet(sheet, { notas: data.notas });
     }
 
     /** Releitura das últimas falas do dono procurando o que a pergunta atual pede */
@@ -317,6 +349,7 @@ ${buildSummary(session.sheet)}`;
             question,
             profile: profileOf(session.sheet),
             stage: session.stage,
+            palpite: session.step?.palpite || null,
         });
         const data = await this.llm.extract(
             [
@@ -446,4 +479,76 @@ function describePatch(patch = {}) {
 function formatPhone(digits) {
     const d = onlyDigits(digits).replace(/^55/, "");
     return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d;
+}
+
+// ---------------------------------------------------------------- fala: conferências
+
+/** Primeiro objeto JSON de um texto (tolera cercas e texto em volta) */
+export function parseJson(text) {
+    const m = String(text || "").match(/\{[\s\S]*\}/);
+    if (!m) return null;
+    try {
+        const v = JSON.parse(m[0]);
+        return v && typeof v === "object" ? v : null;
+    } catch {
+        return null;
+    }
+}
+
+/** A pergunta escrita pela IA vale? Uma pergunta só, sobre o assunto, sem preço inventado. */
+export function questionOk(pergunta, step) {
+    const p = String(pergunta || "").trim();
+    if (p.length < 8 || p.length > 300) return false;
+    if ((p.match(/\?/g) || []).length !== 1) return false;
+    if (!/\?[\s\p{Extended_Pictographic}\uFE0F]*$/u.test(p)) return false; // termina na pergunta
+    if (/\bR\$/.test(p)) return false;
+    if (!step?.topic) return false; // sem assunto conhecido (ex.: problema a esclarecer): usa a pronta
+    return step.topic.test(p) || step.topic.test(normalize(p));
+}
+
+/**
+ * Confirmação limpa: sem perguntas e sem ECO da pergunta (a IA copiava pedaços
+ * como "Pode mandar com o preço e a duração de cada um." ou "(Se for online...)").
+ */
+export function cleanAck(ack, perguntas = []) {
+    const palavras = (t) => new Set(normalize(t).match(/[a-z0-9]{4,}/g) || []);
+    const alvo = perguntas.filter(Boolean).map(palavras);
+    const ecoa = (frase) => {
+        const w = [...palavras(frase)];
+        if (!w.length) return false;
+        return alvo.some((q) => w.filter((x) => q.has(x)).length / w.length >= 0.6);
+    };
+    return String(ack || "")
+        .replace(/\([^)]*\)/g, (m) => (ecoa(m) ? "" : m))
+        .split(/(?<=[.!?…✅])\s+|\n+/)
+        .map((frase) => frase.trim())
+        .filter((frase) => frase && !frase.includes("?") && !ecoa(frase))
+        .join(" ")
+        .replace(/\s{2,}/g, " ")
+        .trim();
+}
+
+/** Todo preço citado na confirmação existe na ficha? (a IA não pode inventar preço) */
+export function pricesKnown(text, sheet) {
+    const citados = [...String(text || "").matchAll(/R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/g)].map((m) =>
+        Number(m[1].replace(/\.(?=\d{3}\b)/g, "").replace(",", "."))
+    );
+    if (!citados.length) return true;
+    const conhecidos = [...(sheet.servicos || []), ...(sheet.produtos || [])].map((i) => Number(i.preco)).filter((n) => n > 0);
+    return citados.every((v) => conhecidos.some((k) => Math.abs(k - v) < 0.01));
+}
+
+/** Produto que o dono já disse que vende ("cera", "gel") nunca entra como serviço */
+export function separaProdutos(patch, sheet) {
+    const produtos = [...(sheet.palpites?.produtos || []), ...(sheet.produtos || []).map((p) => p.nome)].map((n) => normalize(n));
+    if (!produtos.length || !Array.isArray(patch.servicos)) return patch;
+    const ehProduto = (nome) => {
+        const n = normalize(nome);
+        return produtos.some((p) => p === n || p.split(/\s+/)[0] === n.split(/\s+/)[0]);
+    };
+    const mover = patch.servicos.filter((s) => s?.nome && ehProduto(s.nome));
+    if (!mover.length) return patch;
+    patch.servicos = patch.servicos.filter((s) => !mover.includes(s));
+    patch.produtos = [...(patch.produtos || []), ...mover.map(({ nome, preco, descricao }) => ({ nome, preco, descricao }))];
+    return patch;
 }
