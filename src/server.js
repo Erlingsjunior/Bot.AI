@@ -14,6 +14,10 @@ import { getProfile } from "./services/branch-profiles.js";
 import { buildTemplateCsv } from "./services/catalog.js";
 import { PAYMENT_MODE } from "./config/plans.js";
 import { exigeAdmin } from "./services/admin-auth.js";
+import { telefoneDeAvisos } from "./services/avisos.js";
+import { limpaSugestoes, semMarcas } from "./services/decision.js";
+import { ARQUIVOS_DE_AVATAR, avatarDoNegocio } from "./config/avatares.js";
+import { enviarResumoDoDia, agendarResumoDiario } from "./services/resumo-do-dia.js";
 
 const fastify = Fastify({
     logger: {
@@ -370,7 +374,9 @@ function registraConversa(item) {
 }
 
 fastify.post("/api/web-chat", async (request, reply) => {
-    const { clientId, sessionId, text } = request.body || {};
+    const { clientId, sessionId, text, formato } = request.body || {};
+    // "rico" = a janela sabe desenhar opções dentro da frase ([[...]]); quem não pede recebe texto limpo
+    const rico = formato === "rico";
     if (!clientId || !text || !/^[a-zA-Z0-9-]{8,64}$/.test(String(sessionId || ""))) {
         return reply.code(400).send({ error: "clientId, sessionId e text são obrigatórios" });
     }
@@ -382,19 +388,30 @@ fastify.post("/api/web-chat", async (request, reply) => {
 
     const replies = [];
     const actions = [];
+    let sugestoes = [];
+    let reacao = null;
+    let expressao = null;
     const inicio = Date.now();
     await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
         send: async (_phone, message, meta) => {
-            replies.push(message);
+            replies.push(rico ? message : semMarcas(message));
             // ex.: { type: "link", href: "/botai#criar", label: "Falar com o Dave" } → o site mostra um botão
             if (meta?.action) actions.push(meta.action);
+            // respostas prontas para tocar (as da última fala) e a reação à fala do cliente
+            if (meta?.sugestoes) sugestoes = meta.sugestoes;
+            if (meta?.reacao) reacao = meta.reacao;
+            // qual animação do rosto acompanha a fala (a IA escolhe)
+            if (meta?.expressao) expressao = meta.expressao;
             return { success: true };
         },
     });
-    registraConversa({ bot: clientId, sessao: sessionId.slice(-6), pergunta: String(text).slice(0, 1000), respostas: replies, ms: Date.now() - inicio });
+    registraConversa({ bot: clientId, sessao: sessionId.slice(-6), pergunta: String(text).slice(0, 1000), respostas: replies.map(semMarcas), ms: Date.now() - inicio });
     return {
         replies,
         actions,
+        sugestoes,
+        reacao,
+        expressao,
         // vazio = uma pessoa da equipe assumiu a conversa
         humanTakeover: replies.length === 0,
     };
@@ -591,6 +608,17 @@ const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;
 // JSON seguro dentro de <script>
 const jsonScript = (v) => JSON.stringify(v).replace(/</g, "\u003c");
 
+const TEMAS = ["claro", "vidro"];
+
+/** Texto legível em cima da cor do cliente: escuro em cor clara (ex.: ciano), branco em cor escura */
+function corDoTextoSobre(hex) {
+    let h = String(hex).replace("#", "");
+    if (h.length === 3) h = [...h].map((c) => c + c).join("");
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    const luz = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return luz > 0.4 ? "#020812" : "#ffffff";
+}
+
 /** Página de chat de um bot: é o que abre dentro do iframe no site do cliente */
 fastify.get("/chat/:clientId", async (request, reply) => {
     const { clientId } = request.params;
@@ -599,15 +627,56 @@ fastify.get("/chat/:clientId", async (request, reply) => {
     const config = builder.getConfig();
     if (config.id !== clientId || !config.web?.enabled) return reply.code(404).send("Chat web não habilitado para este bot");
     const cor = /^#[0-9a-f]{3,8}$/i.test(request.query.cor || "") ? request.query.cor : config.web?.cor || "#0A7C8C";
+    // tema: o site pode pedir (?tema=vidro, vindo do data-tema do widget); senão, o do JSON do negócio
+    const tema = TEMAS.includes(request.query.tema) ? request.query.tema : TEMAS.includes(config.web?.tema) ? config.web.tema : "claro";
     const nome = config.ai?.name || "Assistente";
+    const empresa = config.business?.name || "";
     const html = webFile("chat.html")
+        .replaceAll("{{TEMA}}", tema)
+        .replaceAll("{{SOBRE_COR}}", corDoTextoSobre(cor))
+        .replaceAll("{{TITULO}}", escHtml(empresa ? `${nome} · ${empresa}` : nome))
         .replaceAll("{{BOT_NOME}}", escHtml(nome))
         .replaceAll("{{EMPRESA}}", escHtml(config.business?.name || ""))
         .replaceAll("{{INICIAL}}", escHtml(nome.charAt(0).toUpperCase()))
         .replaceAll("{{COR}}", cor)
         .replaceAll("{{BOT_ID_JSON}}", jsonScript(clientId))
-        .replaceAll("{{SAUDACAO_JSON}}", jsonScript(config.ai?.greeting || `Oi! Sou ${nome}. Como posso ajudar?`));
+        .replaceAll("{{SAUDACAO_JSON}}", jsonScript(config.ai?.greeting || `Oi! Sou ${nome}. Como posso ajudar?`))
+        // respostas prontas da saudação (web.sugestoes no JSON do negócio)
+        .replaceAll("{{SUGESTOES_JSON}}", jsonScript(limpaSugestoes(config.web?.sugestoes || [])))
+        // rosto animado do agente (web.avatar no JSON do negócio); null = só a inicial
+        .replaceAll("{{AVATAR_JSON}}", jsonScript(avatarDoNegocio(config)));
     return reply.type("text/html; charset=utf-8").header("Cache-Control", "no-store").send(html);
+});
+
+/** Fotos e vídeos dos rostos (só os arquivos da lista; mudam raramente) */
+fastify.get("/avatares/:arquivo", async (request, reply) => {
+    const { arquivo } = request.params;
+    if (!ARQUIVOS_DE_AVATAR.has(arquivo)) return reply.code(404).send();
+    const caminho = path.join(WEB_DIR, "avatares", arquivo);
+    const tamanho = fs.statSync(caminho).size;
+    reply.type(arquivo.endsWith(".jpg") ? "image/jpeg" : "video/mp4").header("Cache-Control", "public, max-age=604800").header("Accept-Ranges", "bytes");
+    // o Safari só toca vídeo se o servidor aceitar pedaços (Range)
+    const pedaco = /bytes=(\d*)-(\d*)/.exec(request.headers.range || "");
+    if (!pedaco) return reply.header("Content-Length", tamanho).send(fs.createReadStream(caminho));
+    const ini = pedaco[1] ? Number(pedaco[1]) : 0;
+    const fim = Math.min(pedaco[2] ? Number(pedaco[2]) : tamanho - 1, tamanho - 1);
+    if (ini > fim) return reply.code(416).header("Content-Range", `bytes */${tamanho}`).send();
+    return reply
+        .code(206)
+        .header("Content-Range", `bytes ${ini}-${fim}/${tamanho}`)
+        .header("Content-Length", fim - ini + 1)
+        .send(fs.createReadStream(caminho, { start: ini, end: fim }));
+});
+
+/** Rostinho do balão fechado: o widget pede pelo bot (404 = sem rosto, fica o ícone) */
+fastify.get("/avatar/:clientId", async (request, reply) => {
+    const { clientId } = request.params;
+    if (!/^[a-zA-Z0-9-]{2,64}$/.test(clientId)) return reply.code(404).send();
+    const config = (await messageController.ensureClientLoaded(clientId)).getConfig();
+    const avatar = config.id === clientId && config.web?.enabled ? avatarDoNegocio(config) : null;
+    if (!avatar) return reply.code(404).send();
+    // o widget roda no site de qualquer cliente: estes caminhos são públicos
+    return reply.header("Access-Control-Allow-Origin", "*").header("Cache-Control", "no-cache").send({ foto: avatar.foto, oi: avatar.videos.oi.at(-1) }); // o aceno mais curto, para o balão
 });
 
 /** Script de uma linha que o cliente cola no site */
@@ -615,14 +684,19 @@ fastify.get("/widget.js", async (request, reply) =>
     reply.type("application/javascript; charset=utf-8").header("Cache-Control", "no-cache").send(webFile("widget.js"))
 );
 
-/** Página de teste: simula o site de um cliente usando o widget (desligue com WIDGET_DEMO=off) */
+/** Página de teste: simula o site de um cliente usando o widget (desligue com WIDGET_DEMO=off). ?tema=vidro mostra o tema vidro num site escuro */
 fastify.get("/demo", async (request, reply) => {
     if (process.env.WIDGET_DEMO === "off") return reply.code(404).send();
     const bot = /^[a-zA-Z0-9-]{2,64}$/.test(request.query.bot || "") ? request.query.bot : "tisunami";
     const origem = `${request.protocol}://${request.headers.host}`;
     return reply
         .type("text/html; charset=utf-8")
-        .send(webFile("demo.html").replaceAll("{{BOT}}", bot).replaceAll("{{ORIGEM}}", escHtml(origem)));
+        .send(
+            webFile(request.query.tema === "vidro" ? "demo-vidro.html" : "demo.html")
+                .replaceAll("{{BOT}}", bot)
+                .replaceAll("{{ORIGEM}}", escHtml(origem))
+                .replaceAll("{{COR}}", /^#[0-9a-f]{3,8}$/i.test(request.query.cor || "") ? request.query.cor : "#2ff0de")
+        );
 });
 
 fastify.get("/", async (request, reply) => {
@@ -665,6 +739,36 @@ fastify.setErrorHandler((error, request, reply) => {
 });
 
 // ==========================================
+// RESUMO DO DIA para o dono (WhatsApp de avisos + monitor)
+// ==========================================
+
+// negócios que recebem resumo: os que têm telefone de avisos (no .env ou no JSON)
+async function enviarResumos(dia) {
+    const llm = new LLMService();
+    for (const clientId of RESUMO_NEGOCIOS) {
+        const builder = await messageController.ensureClientLoaded(clientId);
+        const config = builder.getConfig();
+        await enviarResumoDoDia({
+            db,
+            llm,
+            whatsapp: messageController.whatsapp,
+            clientId,
+            nomeNegocio: config.business?.name || clientId,
+            telefone: telefoneDeAvisos(clientId, config),
+            dia,
+        });
+    }
+}
+const RESUMO_NEGOCIOS = (process.env.RESUMO_NEGOCIOS || "tisunami").split(",").map((s) => s.trim()).filter(Boolean);
+
+/** POST /api/admin/resumo-do-dia  { dia?: "AAAA-MM-DD" } → gera e envia agora */
+fastify.post("/api/admin/resumo-do-dia", ADMIN, async (request) => {
+    const dia = /^\d{4}-\d{2}-\d{2}$/.test(request.body?.dia || "") ? request.body.dia : undefined;
+    await enviarResumos(dia);
+    return { ok: true };
+});
+
+// ==========================================
 // INICIAR SERVIDOR
 // ==========================================
 
@@ -674,6 +778,8 @@ const start = async () => {
         const host = "0.0.0.0";
 
         await fastify.listen({ port, host });
+        agendarResumoDiario((dia) => enviarResumos(dia));
+        console.log(`📊 Resumo do dia programado para as ${process.env.RESUMO_HORA ?? 20}h (${RESUMO_NEGOCIOS.join(", ")})`);
 
         console.log("=".repeat(70));
         console.log(`🌐 Servidor rodando em http://localhost:${port}`);

@@ -111,5 +111,81 @@ export function parseDecision(raw, config = {}) {
     if (resposta.includes(OUT_OF_SCOPE_MARKER)) acao = "fora_do_escopo";
     resposta = resposta.replace(HUMAN_MARKER, "").replace(OUT_OF_SCOPE_MARKER, "").trim();
 
-    return { acao, destino, resposta, formato };
+    resposta = limpaOpcoesNoTexto(resposta);
+    // um jeito OU outro: com opções dentro da frase, sem botões embaixo (nada repetido)
+    const sugestoes = opcoesNoTexto(resposta).length ? [] : limpaSugestoes(data.sugestoes, semMarcas(resposta));
+    const reacao = limpaReacao(data.reacao);
+    return { acao, destino, resposta, formato, sugestoes, reacao, expressao: limpaExpressao(data.expressao, reacao) };
+}
+
+/**
+ * EXPRESSÃO DO ROSTO: a IA escolhe qual animação do personagem acompanha a
+ * fala (o rosto no topo do chat). "pensando" e "escrevendo" a janela mostra
+ * sozinha enquanto espera a resposta; estas aqui são as que dependem do
+ * sentido da conversa. Sem escolha válida, cai na reação (😂 → rindo) ou fica parado.
+ */
+export const EXPRESSOES = ["oi", "tchau", "rindo", "feliz", "explicando", "anotando", "piscadinha", "timida", "curiosa", "concordando"];
+const EXPRESSAO_DA_REACAO = { "😂": "rindo", "🎉": "feliz", "❤️": "timida", "🙏": "feliz", "👏": "feliz", "🙌": "feliz", "🔥": "feliz", "😊": "feliz", "👍": "concordando", "😮": "curiosa" };
+
+export function limpaExpressao(v, reacao = null) {
+    const e = norm(v);
+    if (EXPRESSOES.includes(e)) return e;
+    return EXPRESSAO_DA_REACAO[reacao] || null;
+}
+
+/** Reações permitidas (as mesmas do WhatsApp, mais algumas de atendimento) */
+export const REACOES = ["👍", "❤️", "😂", "😮", "🙏", "🎉", "🔥", "👏", "😊", "🙌"];
+
+export function limpaReacao(v) {
+    const r = String(v ?? "").replace(/️/g, "").trim();
+    return REACOES.find((x) => x.replace(/️/g, "") === r) || null;
+}
+
+/**
+ * Respostas prontas para o cliente tocar: no máximo 3, curtas, sem repetir,
+ * sem preço inventado e sem copiar a fala do bot.
+ */
+export function limpaSugestoes(v, resposta = "") {
+    if (!Array.isArray(v)) return [];
+    const vistas = new Set();
+    const fala = norm(resposta);
+    return v
+        .map((s) => String(s ?? "").replace(/\s+/g, " ").trim())
+        .filter((s) => s.length >= 2 && s.length <= 40 && !/R\$|\d{2,}[,.]\d{2}/.test(s) && !/[<>{}[\]]/.test(s))
+        .filter((s) => {
+            const k = norm(s);
+            if (vistas.has(k) || (k.length > 12 && fala.includes(k))) return false;
+            vistas.add(k);
+            return true;
+        })
+        .slice(0, 3);
+}
+
+/**
+ * OPÇÕES DENTRO DA FRASE: a IA deixa um trecho da própria resposta clicável
+ * com [[...]] ("Posso te levar ao [[Dave, que cria o seu agora]] ou
+ * [[marcar uma conversa]]"). Tocar envia o trecho como resposta do cliente.
+ * Canais sem botão (WhatsApp, site antigo) recebem o texto sem as marcas.
+ */
+const MARCA = /\[\[([^[\]\n]{1,80})\]\]/g;
+
+export function semMarcas(texto) {
+    return String(texto ?? "").replace(MARCA, (_, x) => x.trim());
+}
+
+export function opcoesNoTexto(texto) {
+    return [...String(texto ?? "").matchAll(MARCA)].map((m) => m[1].trim());
+}
+
+/** No máximo 3 opções por fala, curtas e sem preço; o excesso vira texto comum */
+export function limpaOpcoesNoTexto(texto) {
+    let n = 0;
+    return String(texto ?? "").replace(MARCA, (_, bruto) => {
+        const x = bruto.replace(/\s+/g, " ").trim();
+        if (n < 3 && x.length >= 2 && x.length <= 60 && !/R\$/.test(x)) {
+            n++;
+            return `[[${x}]]`;
+        }
+        return x;
+    });
 }

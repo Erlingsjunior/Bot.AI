@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tisunami.com + chat do motor · teste do tema vidro</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #020812; }
+  /* o site de verdade por trás: o vidro embaça exatamente o que o visitante vê */
+  /* o site de verdade já tem o balão do motor: o iframe passa um pouco da tela para esconder
+     o dele e só o balão deste teste aparecer */
+  html, body { overflow: hidden; }
+  .site { position: fixed; top: 0; left: 0; width: calc(100% + 140px); height: calc(100% + 140px); border: 0; }
+  .etiqueta { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 2147483645; padding: 6px 14px; border-radius: 99px;
+    font: 600 12px system-ui, sans-serif; color: #020812; background: #2FF0DE; box-shadow: 0 4px 20px rgba(0,0,0,.4); pointer-events: none; }
+</style>
+</head>
+<body>
+<iframe class="site" src="https://www.tisunami.com/" title="tisunami.com"></iframe>
+<div class="etiqueta">Teste: chat do motor por cima do tisunami.com</div>
+<!-- à direita, como no produto: cobre o balão antigo que o site ainda tem -->
+<script src="/widget.js" data-bot="{{BOT}}" data-cor="{{COR}}" data-tema="vidro" async></script>
+</body>
+</html>

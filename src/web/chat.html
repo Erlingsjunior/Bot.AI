@@ -1,55 +1,160 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="tema-{{TEMA}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{BOT_NOME}} · {{EMPRESA}}</title>
 <style>
-  :root { --cor: {{COR}}; }
+  /* TEMAS. Toda cor sai destas variáveis: "claro" (padrão) e "vidro" (glassmorphism escuro).
+     --cor é o acento do cliente; --sobre-cor é o texto em cima dele (calculado pelo contraste). */
+  :root {
+    --cor: {{COR}}; --sobre-cor: {{SOBRE_COR}};
+    --fundo: #F4F6F9; --painel: #fff; --borda: #E3E8EE;
+    --topo: var(--cor); --topo-texto: var(--sobre-cor); --topo-borda: transparent;
+    --bolha-bot: #fff; --bolha-bot-texto: #1F2D3D; --sombra-bolha: 0 1px 2px rgba(0,0,0,.06);
+    --campo: #fff; --campo-borda: #D5DEE6; --campo-texto: #1F2D3D;
+    --suave: #6B7A89; --chip: #fff;
+    --fonte: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    --fonte-titulo: var(--fonte);
+  }
+  .tema-vidro {
+    --fundo: rgba(6, 26, 43, .30); --painel: transparent; --borda: rgba(234, 246, 247, .10);
+    --topo: transparent; --topo-texto: #EAF6F7; --topo-borda: rgba(234, 246, 247, .10);
+    --bolha-bot: rgba(11, 58, 82, .62); --bolha-bot-texto: #EAF6F7; --sombra-bolha: none;
+    --campo: rgba(2, 8, 18, .45); --campo-borda: rgba(234, 246, 247, .20); --campo-texto: #EAF6F7;
+    --suave: #A3BCC6; --chip: rgba(2, 8, 18, .45);
+    --fonte: "Geist", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+    --fonte-titulo: "Archivo", "Arial Black", "Segoe UI", sans-serif;
+    /* sem color-scheme: dark — se o site e o chat divergem, o navegador pinta o iframe opaco e o vidro some */
+  }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; background: #F4F6F9; }
+  html, body { margin: 0; height: 100%; font-family: var(--fonte); background: var(--fundo); overflow: hidden; }
+  /* no vidro o fundo é translúcido: quem embaça o site por trás é o balão do widget */
+  html.tema-vidro, .tema-vidro body { background: transparent; }
+  /* vidro: véu fino + reflexo de luz no alto, como uma lâmina de vidro */
+  .tema-vidro .app { background: linear-gradient(180deg, rgba(234,246,247,.08) 0, rgba(234,246,247,0) 38%), var(--fundo); }
+  .tema-vidro .bot { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); border: 1px solid rgba(234,246,247,.06); }
   .app { display: flex; flex-direction: column; height: 100%; }
-  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--cor); color: #fff; }
-  .avatar { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-weight: 700; }
-  header strong { display: block; font-size: 15px; }
-  header span { font-size: 12px; opacity: .85; }
-  #msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--topo); color: var(--topo-texto); border-bottom: 1px solid var(--topo-borda); }
+  .tema-vidro header { padding: 16px 18px; }
+  .avatar { width: 38px; height: 38px; flex-shrink: 0; border-radius: 50%; background: rgba(255,255,255,.2); display: grid; place-items: center; font-weight: 800; font-family: var(--fonte-titulo); }
+  .tema-vidro .avatar { background: var(--cor); color: var(--sobre-cor); width: 42px; height: 42px; font-size: 18px; font-weight: 900; }
+  header .quem { min-width: 0; }
+  header strong { display: block; font-size: 15px; font-family: var(--fonte-titulo); }
+  .tema-vidro header strong { font-size: 17px; font-weight: 900; text-transform: uppercase; letter-spacing: .02em; line-height: 1.05; }
+  header .status { display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; }
+  .tema-vidro header .status { color: var(--suave); opacity: 1; }
+  header .status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .tema-vidro header .status i { background: var(--cor); }
+  #msgs { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 8px; scrollbar-width: thin; scrollbar-color: var(--borda) transparent; }
+  .tema-vidro #msgs { padding: 18px 16px; gap: 10px; }
+  /* barra de rolagem só da conversa, de vidro: trilho translúcido e a barra na cor do botão */
+  .tema-vidro #msgs { scrollbar-color: auto; scrollbar-width: auto; }
+  .tema-vidro #msgs::-webkit-scrollbar { width: 10px; }
+  .tema-vidro #msgs::-webkit-scrollbar-track { background: rgba(234,246,247,.06); border-radius: 10px; margin: 8px 0;
+    border: 3px solid transparent; background-clip: padding-box; }
+  .tema-vidro #msgs::-webkit-scrollbar-thumb { background: var(--cor); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box;
+    box-shadow: inset 0 0 6px color-mix(in srgb, var(--cor) 60%, transparent); }
+  .tema-vidro #msgs::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--cor) 80%, #fff); }
+  .tema-vidro #msgs::-webkit-scrollbar-button { display: none; height: 0; }
+  @supports (-moz-appearance: none) { .tema-vidro #msgs { scrollbar-width: thin; scrollbar-color: var(--cor) rgba(234,246,247,.06); } }
   .m { max-width: 82%; padding: 9px 12px; border-radius: 14px; font-size: 14px; line-height: 1.45; white-space: pre-wrap; word-wrap: break-word; }
-  .bot { align-self: flex-start; background: #fff; color: #1F2D3D; border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
-  .eu { align-self: flex-end; background: var(--cor); color: #fff; border-bottom-right-radius: 4px; }
-  .aviso { align-self: center; font-size: 12px; color: #6B7A89; text-align: center; }
+  .tema-vidro .m { padding: 11px 16px; border-radius: 18px; font-size: 14.5px; line-height: 1.55; }
+  .bot { align-self: flex-start; background: var(--bolha-bot); color: var(--bolha-bot-texto); border-bottom-left-radius: 4px; box-shadow: var(--sombra-bolha); }
+  .tema-vidro .bot { border-bottom-left-radius: 18px; border-top-left-radius: 5px; }
+  .eu { align-self: flex-end; background: var(--cor); color: var(--sobre-cor); border-bottom-right-radius: 4px; }
+  .tema-vidro .eu { border-bottom-right-radius: 18px; border-top-right-radius: 5px; }
+  .aviso { align-self: center; font-size: 12px; color: var(--suave); text-align: center; }
   .bot a { color: var(--cor); }
-  .acao { align-self: flex-start; display: inline-block; padding: 8px 14px; border-radius: 18px; border: 1px solid var(--cor); color: var(--cor); background: #fff; text-decoration: none; font-size: 13px; font-weight: 600; }
-  .digitando { align-self: flex-start; background: #fff; padding: 10px 14px; border-radius: 14px; }
-  .digitando i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: #9AA7B4; animation: pula 1s infinite; }
+  .acao { align-self: flex-start; display: inline-block; padding: 8px 14px; border-radius: 18px; border: 1px solid var(--cor); color: var(--cor); background: var(--chip); text-decoration: none; font-size: 13px; font-weight: 600; }
+  .digitando { align-self: flex-start; background: var(--bolha-bot); padding: 10px 14px; border-radius: 14px; }
+  .digitando i { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--suave); animation: pula 1s infinite; }
   .digitando i:nth-child(2) { animation-delay: .15s; } .digitando i:nth-child(3) { animation-delay: .3s; }
   @keyframes pula { 0%,60%,100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
-  form { display: flex; gap: 8px; padding: 10px; background: #fff; border-top: 1px solid #E3E8EE; }
-  textarea { flex: 1; resize: none; border: 1px solid #D5DEE6; border-radius: 18px; padding: 9px 14px; font: inherit; font-size: 14px; max-height: 110px; outline: none; }
+  form { display: flex; gap: 8px; padding: 10px; background: var(--painel); border-top: 1px solid var(--borda); }
+  .tema-vidro form { padding: 12px 14px; gap: 10px; }
+  textarea { flex: 1; resize: none; border: 1px solid var(--campo-borda); border-radius: 20px; padding: 10px 16px; font: inherit; font-size: 14px; max-height: 110px; outline: none; background: var(--campo); color: var(--campo-texto); }
+  textarea::placeholder { color: var(--suave); opacity: .7; }
   textarea:focus { border-color: var(--cor); }
-  button { border: 0; border-radius: 50%; width: 40px; height: 40px; background: var(--cor); color: #fff; font-size: 18px; cursor: pointer; }
+  button { border: 0; border-radius: 50%; width: 40px; height: 40px; background: var(--cor); color: var(--sobre-cor); font-size: 18px; cursor: pointer; }
   button:disabled { opacity: .5; cursor: default; }
-  .rodape { text-align: center; font-size: 10px; color: #9AA7B4; padding: 0 0 6px; background: #fff; }
+  #b .txt { display: none; }
+  .tema-vidro #b { width: auto; height: auto; border-radius: 22px; padding: 0 20px; font: inherit; font-size: 14px; font-weight: 700; transition: transform .15s; }
+  .tema-vidro #b:hover:not(:disabled) { transform: scale(1.05); }
+  .tema-vidro #b .txt { display: inline; } .tema-vidro #b .seta { display: none; }
+  /* respostas prontas: tocar = responder (o cliente ainda pode escrever o que quiser) */
+  /* opção dentro da frase: parece um trecho sublinhado, tocável; depois de usada vira texto comum */
+  .opcao { all: unset; display: inline; color: var(--cor); font-weight: 650; cursor: pointer; border-radius: 6px; padding: 0 3px; margin: 0 -1px;
+    background: color-mix(in srgb, var(--cor) 14%, transparent); text-decoration: underline; text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px; transition: background .15s; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .opcao:hover { background: color-mix(in srgb, var(--cor) 28%, transparent); }
+  .opcao:focus-visible { outline: 2px solid var(--cor); outline-offset: 1px; }
+  .opcao:disabled { color: inherit; font-weight: inherit; background: none; text-decoration: none; cursor: default; padding: 0; margin: 0; }
+  .sugestoes { align-self: flex-end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 92%; }
+  .sugestoes button { width: auto; height: auto; min-height: 38px; padding: 8px 14px; border-radius: 19px; font: inherit; font-size: 13.5px; font-weight: 600;
+    background: var(--chip); color: var(--cor); border: 1.5px solid var(--cor); cursor: pointer; text-align: left; line-height: 1.25;
+    animation: entra .25s ease-out both; transition: background .15s, color .15s, transform .1s; }
+  .tema-vidro .sugestoes button { border-width: 1px; backdrop-filter: blur(6px); }
+  .sugestoes button:nth-child(2) { animation-delay: .05s; } .sugestoes button:nth-child(3) { animation-delay: .1s; }
+  .sugestoes button:hover { background: var(--cor); color: var(--sobre-cor); }
+  .sugestoes button:active { transform: scale(.96); }
+  .sugestoes button:focus-visible { outline: 2px solid var(--cor); outline-offset: 2px; }
+  @keyframes entra { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  /* reação do bot na fala do cliente, como no WhatsApp */
+  .m.eu { position: relative; }
+  .m.eu.reagiu { margin-bottom: 18px; }
+  .reacao { position: absolute; left: -8px; bottom: -14px; background: var(--painel-reacao, #fff); border-radius: 12px; padding: 1px 6px; font-size: 14px; line-height: 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,.18); animation: estoura .35s cubic-bezier(.2,1.6,.4,1) both; }
+  .tema-vidro .reacao { --painel-reacao: #0B3A52; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+  @keyframes estoura { from { transform: scale(0); } to { transform: scale(1); } }
+  @media (prefers-reduced-motion: reduce) { .sugestoes button, .reacao { animation: none; } }
+  .rodape { text-align: center; font-size: 10px; color: var(--suave); padding: 0 0 6px; background: var(--painel); }
+  .tema-vidro .rodape { padding: 9px 0; border-top: 1px solid var(--borda); text-transform: uppercase; letter-spacing: .18em; font-size: 10.5px; opacity: .8; }
   .rodape a { color: inherit; }
-  #fechar { display: none; margin-left: auto; width: 34px; height: 34px; background: rgba(255,255,255,.15); font-size: 0; }
+  .tema-vidro .rodape a { text-decoration: none; }
+  .tema-vidro .rodape a:hover { color: var(--cor); }
+  /* ROSTO ANIMADO: círculo no meio do topo; a foto fica embaixo e o vídeo da situação por cima */
+  /* o painel começa na metade do círculo: o rosto fica "saindo" pela borda de cima da janela */
+  /* (padding no body, não margin no .app: a margem "vazava" para o body e a página inteira ganhava rolagem) */
+  body.com-rosto { padding-top: 46px; }
+  .widget.com-rosto .app { border-radius: 24px; }
+  .widget.com-rosto .rodape { border-radius: 0 0 24px 24px; }
+  .com-rosto header { position: relative; flex-direction: column; gap: 8px; padding: 0 18px 12px; text-align: center; background: transparent; }
+  .com-rosto .rosto { margin-top: -46px; }
+  .com-rosto header .quem { display: flex; flex-direction: column; align-items: center; }
+  .com-rosto #fechar { position: absolute; top: 10px; right: 10px; }
+  .rosto { display: none; position: relative; width: 92px; height: 92px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+    border: 2px solid var(--cor); box-shadow: 0 0 0 4px color-mix(in srgb, var(--cor) 18%, transparent), 0 8px 28px rgba(2,8,18,.45); background: var(--fundo); }
+  .com-rosto .rosto { display: block; }
+  .com-rosto header .avatar { display: none; }
+  .rosto img, .rosto video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .rosto video { opacity: 0; transition: opacity .35s ease; }
+  .rosto video.ativo { opacity: 1; }
+  @media (max-height: 520px) { .rosto { width: 64px; height: 64px; } }
+  #fechar { display: none; margin-left: auto; width: 34px; height: 34px; background: rgba(255,255,255,.15); color: inherit; font-size: 0; }
+  .tema-vidro #fechar { background: transparent; color: var(--suave); }
   #fechar:hover { background: rgba(255,255,255,.28); }
+  .tema-vidro #fechar:hover { background: rgba(234,246,247,.10); color: #EAF6F7; }
   #fechar svg { width: 16px; height: 16px; }
-  .widget #fechar { display: grid; place-items: center; }
+  /* no computador o balão vira o "X": este só aparece com o chat em tela cheia (celular), onde o balão some */
+  .widget.tela-cheia #fechar { display: grid; place-items: center; }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <div class="avatar">{{INICIAL}}</div>
-    <div><strong>{{BOT_NOME}}</strong><span>{{EMPRESA}} · online</span></div>
+    <div class="rosto" aria-hidden="true"><img alt=""><video muted playsinline preload="none"></video><video muted playsinline preload="none"></video></div>
+    <div class="quem"><strong>{{TITULO}}</strong><span class="status"><i></i>Responde em segundos</span></div>
     <button id="fechar" type="button" aria-label="Fechar o chat"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3 3 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
   </header>
   <div id="msgs" aria-live="polite"></div>
   <form id="f">
     <textarea id="t" rows="1" maxlength="1000" placeholder="Escreva sua mensagem..." aria-label="Mensagem"></textarea>
-    <button id="b" type="submit" aria-label="Enviar">➤</button>
+    <button id="b" type="submit" aria-label="Enviar"><span class="seta">➤</span><span class="txt">Enviar</span></button>
   </form>
-  <div class="rodape">feito com <a href="https://tisunami.com/botai" target="_blank" rel="noopener">BotAí</a></div>
+  <div class="rodape">atendimento feito com o <a href="https://tisunami.com/botai" target="_blank" rel="noopener">BotAí · conheça</a></div>
+</div>
 </div>
 <script>
 (() => {
@@ -58,6 +163,10 @@
   if (new URLSearchParams(location.search).get("widget") === "1" && window.parent !== window) {
     document.body.classList.add("widget");
     document.getElementById("fechar").addEventListener("click", () => window.parent.postMessage("botai:fechar", "*"));
+    // o widget avisa se o chat está em tela cheia (celular): só aí o "X" de cima aparece
+    window.addEventListener("message", (e) => {
+      if (e.source === window.parent && e.data && e.data.botai === "tela") document.body.classList.toggle("tela-cheia", !!e.data.cheia);
+    });
   }
   const SAUDACAO = {{SAUDACAO_JSON}};
   // "canal" separa conversas do mesmo bot na mesma página (ex.: balão e iframe fixo)
@@ -78,13 +187,44 @@
   const formata = (s) => esc(s)
     .replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
     .replace(/\b(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
-    .replace(/(^|\s)((?:www\.)?tisunami\.com\/[^\s<]*)/g, '$1<a href="https://$2" target="_blank" rel="noopener">$2</a>');
+    .replace(/(^|\s)((?:www\.)?tisunami\.com\/[^\s<]*)/g, '$1<a href="https://$2" target="_blank" rel="noopener">$2</a>')
+    // opção dentro da frase: [[marcar uma conversa]] vira um trecho tocável (o texto já veio escapado)
+    .replace(/\[\[([^[\]\n]{1,80})\]\]/g, '<button type="button" class="opcao">$1</button>');
+  // tocar num trecho da frase = responder com ele
+  msgs.addEventListener("click", (e) => {
+    const op = e.target.closest(".opcao");
+    if (!op || op.disabled || b.disabled) return;
+    envia(op.textContent);
+  });
   const rola = () => { msgs.scrollTop = msgs.scrollHeight; };
   function fala(texto, quem) {
     const d = document.createElement("div");
     d.className = "m " + quem;
     d.innerHTML = quem === "bot" ? formata(texto) : esc(texto);
     msgs.appendChild(d); rola();
+    return d;
+  }
+  // a IA reagiu à fala do cliente: o emoji aparece no canto do balão dele
+  function reage(balao, emoji) {
+    if (!balao || !emoji) return;
+    const r = document.createElement("span");
+    r.className = "reacao"; r.textContent = emoji; r.setAttribute("aria-label", "reação " + emoji);
+    balao.classList.add("reagiu"); balao.appendChild(r); rola();
+  }
+  // respostas prontas: tocar envia como se o cliente tivesse escrito
+  function limpaSugestoes() { msgs.querySelectorAll(".sugestoes").forEach((x) => x.remove()); }
+  function sugere(lista) {
+    limpaSugestoes();
+    if (!Array.isArray(lista) || !lista.length) return;
+    const caixa = document.createElement("div");
+    caixa.className = "sugestoes"; caixa.setAttribute("role", "group"); caixa.setAttribute("aria-label", "Respostas sugeridas");
+    lista.slice(0, 3).forEach((s) => {
+      const bt = document.createElement("button");
+      bt.type = "button"; bt.textContent = s;
+      bt.addEventListener("click", () => { if (!b.disabled) envia(s); });
+      caixa.appendChild(bt);
+    });
+    msgs.appendChild(caixa); rola();
   }
   function aviso(texto) { const d = document.createElement("div"); d.className = "aviso"; d.textContent = texto; msgs.appendChild(d); rola(); }
   function acao(a) {
@@ -96,28 +236,92 @@
     msgs.appendChild(el); rola();
   }
 
+  /*
+   * ROSTO ANIMADO: a foto fica parada embaixo; cada situação toca um vídeo por
+   * cima, com troca suave entre dois <video> (um some enquanto o outro aparece).
+   *   oi, tchau, rindo, feliz, tímida, piscadinha, curiosa, concordando, explicando,
+   *   anotando → tocam uma vez (a IA escolhe; cada uma tem vários trechos, sorteados)
+   *   pensando / escrevendo → repetem enquanto a resposta não chega
+   * Quem pede menos movimento no sistema vê só a foto.
+   */
+  const AVATAR = {{AVATAR_JSON}};
+  const rosto = (() => {
+    if (!AVATAR) return { mostra() {}, para() {} };
+    document.body.classList.add("com-rosto");
+    const caixa = document.querySelector(".rosto");
+    caixa.querySelector("img").src = AVATAR.foto;
+    const [v1, v2] = caixa.querySelectorAll("video");
+    const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let atual = v1, situacao = null;
+    function para() {
+      situacao = null;
+      [v1, v2].forEach((v) => v.classList.remove("ativo"));
+      setTimeout(() => { if (!situacao) [v1, v2].forEach((v) => v.pause()); }, 400);
+    }
+    // cada emoção tem vários trechos: sorteia um, sem repetir o último quando dá
+    let ultimo = null;
+    function sorteia(lista) {
+      if (!Array.isArray(lista) || !lista.length) return null;
+      const opcoes = lista.length > 1 ? lista.filter((x) => x !== ultimo) : lista;
+      return (ultimo = opcoes[Math.floor(Math.random() * opcoes.length)]);
+    }
+    function mostra(s, repete = false) {
+      if (s === situacao && AVATAR.videos[s]) { atual.loop = repete; return; }
+      const src = sorteia(AVATAR.videos[s]);
+      if (!src || calmo) return para();
+      situacao = s;
+      const prox = atual === v1 ? v2 : v1;
+      prox.loop = repete;
+      prox.onended = () => { if (situacao === s) para(); };
+      if (!prox.src.endsWith(src)) prox.src = src;
+      prox.currentTime = 0;
+      prox.play().then(() => {
+        if (situacao !== s) return;
+        prox.classList.add("ativo");
+        const velho = atual; atual = prox;
+        if (velho !== prox) { velho.classList.remove("ativo"); setTimeout(() => velho.pause(), 400); }
+      }).catch(() => {});
+    }
+    return { mostra, para };
+  })();
+
   fala(SAUDACAO, "bot");
+  sugere({{SUGESTOES_JSON}});
+  rosto.mostra("oi");
 
   async function envia(texto) {
-    fala(texto, "eu");
+    limpaSugestoes();
+    // a conversa andou: as opções das falas anteriores viram texto comum
+    msgs.querySelectorAll(".opcao").forEach((x) => { x.disabled = true; });
+    const meu = fala(texto, "eu");
     b.disabled = true;
     const dig = document.createElement("div");
     dig.className = "digitando"; dig.innerHTML = "<i></i><i></i><i></i>";
     msgs.appendChild(dig); rola();
+    // primeiro pensa; se a resposta demora, passa a escrever
+    rosto.mostra("pensando", true);
+    const escrevendo = setTimeout(() => rosto.mostra("escrevendo", true), 1800);
     try {
       const r = await fetch("/api/web-chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId: BOT, sessionId: sessao, text: texto }),
+        body: JSON.stringify({ clientId: BOT, sessionId: sessao, text: texto, formato: "rico" }),
       });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const data = await r.json();
       dig.remove();
+      clearTimeout(escrevendo);
+      // o gesto que a IA escolheu para acompanhar a fala (sem gesto: volta a sorrir parado)
+      if (data.expressao) rosto.mostra(data.expressao); else rosto.para();
+      reage(meu, data.reacao);
       (data.replies || []).forEach((x) => fala(x, "bot"));
       (data.actions || []).forEach(acao);
+      sugere(data.sugestoes);
       if (data.humanTakeover) aviso("Uma pessoa da equipe vai continuar o atendimento por aqui.");
     } catch (e) {
       dig.remove();
+      clearTimeout(escrevendo);
+      rosto.para();
       aviso("Não consegui enviar agora. Tente de novo em instantes.");
     } finally {
       b.disabled = false; t.focus();

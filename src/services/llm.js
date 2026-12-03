@@ -235,7 +235,7 @@ export class LLMService {
         try {
             console.log("🔍 Extraindo dados estruturados...");
 
-            const response = await this.chat(messages, {
+            const response = await this.chat(asTranscript(messages), {
                 temperature: 0.1,
                 maxTokens: options.maxTokens || 1500,
                 reasoningEffort: options.reasoningEffort,
@@ -300,4 +300,23 @@ export class LLMService {
             endpoint: process.env.LM_STUDIO_URL,
         };
     }
+}
+
+/**
+ * Extração lê a conversa como DOCUMENTO, nunca como diálogo a continuar.
+ * Se a lista termina com uma fala do bot, o Claude entende isso como o começo
+ * da própria resposta e CONTINUA a conversa em vez de devolver o JSON
+ * (foi assim que o agendamento da Laura, em 02/12/2026, sumiu).
+ */
+export function asTranscript(messages) {
+    const system = messages.filter((m) => m.role === "system");
+    const dialog = messages.filter((m) => m.role !== "system");
+    if (!dialog.length || dialog[dialog.length - 1].role === "user" && dialog.length === 1) return messages;
+    const text = dialog
+        .map((m) => `${m.role === "user" ? "CLIENTE" : "ATENDENTE"}: ${String(m.content)}`)
+        .join("\n");
+    return [
+        ...system,
+        { role: "user", content: `CONVERSA PARA ANALISAR:\n${text}\n\nDevolva SOMENTE o JSON pedido, sem texto antes ou depois.` },
+    ];
 }

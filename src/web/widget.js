@@ -1,7 +1,8 @@
 /*
  * Widget do BotAí: uma linha no site do cliente.
  *   <script src="https://SEU-MOTOR/widget.js" data-bot="ID-DO-BOT" data-cor="#0A7C8C" async></script>
- * Opcionais: data-lado="esquerda", data-cor-icone="#ffffff".
+ * Opcionais: data-lado="esquerda", data-cor-icone="#ffffff",
+ *            data-tema="vidro" (vidro escuro translúcido que embaça o site por trás) ou "claro".
  * Cria o balão no canto da tela e abre o chat num iframe (isolado do site).
  */
 (function () {
@@ -12,9 +13,23 @@
     var bot = script.getAttribute("data-bot");
     if (!bot) return console.warn("BotAí: falta data-bot no <script>");
     var cor = /^#[0-9a-f]{3,8}$/i.test(script.getAttribute("data-cor") || "") ? script.getAttribute("data-cor") : "#0A7C8C";
-    var corIcone = /^#[0-9a-f]{3,8}$/i.test(script.getAttribute("data-cor-icone") || "") ? script.getAttribute("data-cor-icone") : "#ffffff";
+    var corIcone = /^#[0-9a-f]{3,8}$/i.test(script.getAttribute("data-cor-icone") || "") ? script.getAttribute("data-cor-icone") : textoSobre(cor);
+    var tema = script.getAttribute("data-tema") === "vidro" ? "vidro" : script.getAttribute("data-tema") === "claro" ? "claro" : "";
+    var vidro = tema === "vidro";
     var lado = script.getAttribute("data-lado") === "esquerda" ? "left" : "right";
     var origem = new URL(script.src).origin;
+
+    // ícone legível em cima da cor: escuro em cor clara (ex.: ciano), branco em cor escura
+    function textoSobre(hex) {
+        var h = hex.replace("#", "");
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        var n = parseInt(h.slice(0, 6), 16);
+        var c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) {
+            v /= 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.4 ? "#020812" : "#ffffff";
+    }
 
     // cor com transparência para o brilho e o pulso (aceita #rgb e #rrggbb)
     function rgba(hex, a) {
@@ -40,8 +55,24 @@
         "transform-origin:bottom " + lado + ";opacity:0;transform:translateY(16px) scale(.95);pointer-events:none;" +
         "transition:opacity .3s ease-out,transform .3s ease-out;visibility:hidden}" +
         ".botai-box.aberto{opacity:1;transform:none;pointer-events:auto;visibility:visible}" +
-        ".botai-box iframe{width:100%;height:100%;border:0;display:block}" +
-        "@media (max-width:480px){.botai-box{left:0;right:0;bottom:0;width:100%;height:100%;border-radius:0}" +
+        ".botai-box iframe{width:100%;height:100%;border:0;display:block;background:transparent}" +
+        // vidro: o balão é translúcido e embaça o site por trás (o chat lá dentro tem fundo transparente)
+        ".botai-box.vidro{background:rgba(6,26,43,.22);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);" +
+        "border:1px solid " + rgba(cor, 0.3) + ";box-shadow:0 24px 80px rgba(2,8,18,.55),inset 0 1px 0 rgba(255,255,255,.14)}" +
+        // rostinho do agente no balão fechado (quando o bot tem rosto): foto redonda, acena quando o mouse passa
+        ".botai-cara{position:absolute;inset:3px;border-radius:50%;overflow:hidden;background:#061a2b}" +
+        ".botai-cara img,.botai-cara video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}" +
+        ".botai-cara video{opacity:0;transition:opacity .3s}.botai-cara video.ativo{opacity:1}" +
+        ".botai-btn.com-cara{width:68px;height:68px}" +
+        // com rosto, o vidro começa 46px abaixo do topo da caixa: o círculo do rosto sai pela borda de cima
+        ".botai-box.com-rosto{background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;overflow:visible;" +
+        "height:min(646px,calc(100vh - 84px))}" +
+        ".botai-box.com-rosto::before{content:'';position:absolute;inset:46px 0 0;border-radius:24px;pointer-events:none;background:#fff;box-shadow:0 24px 80px rgba(2,8,18,.35)}" +
+        ".botai-box.vidro.com-rosto::before{background:rgba(6,26,43,.22);-webkit-backdrop-filter:blur(22px) saturate(160%);backdrop-filter:blur(22px) saturate(160%);" +
+        "border:1px solid " + rgba(cor, 0.3) + ";box-shadow:0 24px 80px rgba(2,8,18,.55),inset 0 1px 0 rgba(255,255,255,.14)}" +
+        ".botai-box.com-rosto iframe{position:relative}" +
+        "@media (max-width:480px){.botai-box,.botai-box.com-rosto{left:0;right:0;bottom:0;width:100%;height:100%;border-radius:0}" +
+        ".botai-box.com-rosto::before{border-radius:24px 24px 0 0}" +
         ".botai-btn.aberto{display:none}}";
     var style = document.createElement("style");
     style.textContent = css;
@@ -57,7 +88,7 @@
         '<path d="M10 10l12 12M22 10 10 22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 
     var box = document.createElement("div");
-    box.className = "botai-box";
+    box.className = "botai-box" + (vidro ? " vidro" : "");
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "Chat de atendimento");
     var iframe = null;
@@ -69,17 +100,79 @@
     btn.setAttribute("aria-expanded", "false");
     btn.innerHTML = '<span class="botai-pulso"></span>' + ICONE_CHAT;
 
+    // ROSTINHO: se o bot tem personagem, a foto dele substitui o ícone do balão fechado
+    var cara = null;
+    function iconeFechado() {
+        return '<span class="botai-pulso"></span>' + (cara ? "" : ICONE_CHAT);
+    }
+    fetch(origem + "/avatar/" + encodeURIComponent(bot))
+        .then(function (r) {
+            return r.ok ? r.json() : null;
+        })
+        .then(function (a) {
+            if (!a || !a.foto) return;
+            cara = document.createElement("span");
+            cara.className = "botai-cara";
+            var img = document.createElement("img");
+            img.alt = "";
+            img.src = origem + a.foto;
+            cara.appendChild(img);
+            var calmo = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+            if (a.oi && !calmo) {
+                var v = document.createElement("video");
+                v.muted = true;
+                v.playsInline = true;
+                v.preload = "none";
+                v.src = origem + a.oi;
+                v.onended = function () {
+                    v.classList.remove("ativo");
+                };
+                cara.appendChild(v);
+                var acena = function () {
+                    if (box.classList.contains("aberto")) return;
+                    v.currentTime = 0;
+                    v.play().then(function () {
+                        v.classList.add("ativo");
+                    }).catch(function () {});
+                };
+                btn.addEventListener("mouseenter", acena);
+                // um aceno de convite uns segundos depois que a página abre
+                setTimeout(acena, 4000);
+            }
+            btn.classList.add("com-cara");
+            box.classList.add("com-rosto");
+            if (!box.classList.contains("aberto")) {
+                btn.innerHTML = iconeFechado();
+                btn.appendChild(cara);
+            }
+        })
+        .catch(function () {});
+
+    // tela cheia (celular): o balão some, então o chat mostra o próprio "X"; no computador o balão já é o "X"
+    var telaPequena = window.matchMedia ? matchMedia("(max-width:480px)") : null;
+    function avisaTela() {
+        if (iframe && iframe.contentWindow) iframe.contentWindow.postMessage({ botai: "tela", cheia: !!(telaPequena && telaPequena.matches) }, origem);
+    }
+    if (telaPequena && telaPequena.addEventListener) telaPequena.addEventListener("change", avisaTela);
+
     function alterna(abrir) {
         // o iframe só carrega na primeira abertura: não pesa no site do cliente
         if (abrir && !iframe) {
             iframe = document.createElement("iframe");
-            iframe.src = origem + "/chat/" + encodeURIComponent(bot) + "?widget=1&cor=" + encodeURIComponent(cor);
+            iframe.src = origem + "/chat/" + encodeURIComponent(bot) + "?widget=1&cor=" + encodeURIComponent(cor) + (tema ? "&tema=" + tema : "");
+            iframe.setAttribute("allowtransparency", "true");
+            // o navegador pinta o iframe OPACO quando o color-scheme do site (ex.: dark)
+            // difere do da página do chat (normal); igualando, o vidro fica transparente
+            iframe.style.colorScheme = "normal";
             iframe.title = "Chat de atendimento";
+            iframe.addEventListener("load", avisaTela);
             box.appendChild(iframe);
         }
+        avisaTela();
         box.classList.toggle("aberto", abrir);
         btn.classList.toggle("aberto", abrir);
-        btn.innerHTML = abrir ? ICONE_FECHAR : '<span class="botai-pulso"></span>' + ICONE_CHAT;
+        btn.innerHTML = abrir ? ICONE_FECHAR : iconeFechado();
+        if (!abrir && cara) btn.appendChild(cara);
         btn.setAttribute("aria-label", abrir ? "Fechar o chat" : "Abrir o chat");
         btn.setAttribute("aria-expanded", String(abrir));
     }

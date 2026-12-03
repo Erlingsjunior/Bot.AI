@@ -107,7 +107,7 @@ async function marinaController(chatReplies) {
 
 test("decisão: lê JSON limpo, com cerca de código e com texto em volta", () => {
     const base = { acao: "responder", destino: null, resposta: "Oi!" };
-    assert.deepEqual(parseDecision(JSON.stringify(base)), { ...base, formato: "json" });
+    assert.deepEqual(parseDecision(JSON.stringify(base)), { ...base, formato: "json", sugestoes: [], reacao: null, expressao: null });
     assert.equal(parseDecision("```json\n" + JSON.stringify(base) + "\n```").resposta, "Oi!");
     assert.equal(parseDecision("Claro: " + JSON.stringify(base) + " ok").resposta, "Oi!");
     assert.equal(parseDecision('{"acao":"responder","resposta":"tem { chave } e \\"aspas\\""}').resposta, 'tem { chave } e "aspas"');

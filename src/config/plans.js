@@ -74,7 +74,7 @@ export function recommendPlan({ items = 0, professionals = 0, messagesPerDay = 0
 /** Limites de proteção que valem para todos os planos */
 export const LIMITS = {
     maxInputChars: 600, // mensagem maior → pede para resumir
-    maxReplyTokens: 350, // a IA não consegue gerar textos longos (+50 da moldura JSON da decisão)
+    maxReplyTokens: 450, // a IA não consegue gerar textos longos (+150 da moldura JSON: decisão, sugestões, reação)
     historyMessages: 12, // só as últimas N mensagens vão para a IA
     storedMessages: 40, // máximo guardado por conversa
     messagesPerPhonePerDay: 60, // por pessoa, por negócio

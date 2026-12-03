@@ -9,6 +9,7 @@ import { HandoffService, isHumanRequest } from "../handoff.js";
 import { compactSheet } from "../../config/prompt-onboarding.js";
 import { buildSpeechPrompt, buildDaveExtractionPrompt, buildSiteReadingPrompt } from "../../config/prompt-onboarding.js";
 import { normalize } from "../branch-profiles.js";
+import { limpaSugestoes, semMarcas } from "../decision.js";
 import { importCatalog, formatReport } from "../catalog.js";
 import { runBotQa } from "../bot-qa.js";
 import { PromptBuilder } from "../../config/prompt-builder.js";
@@ -78,6 +79,8 @@ export class DaveEngine {
             clientId: session.clientId || null,
             payment: session.payment || null,
             qa: session.qa ? { passed: session.qa.passed, total: session.qa.total } : null,
+            // respostas prontas para o dono tocar em vez de digitar
+            sugestoes: session.sugestoes || [],
         };
     }
 
@@ -113,6 +116,7 @@ export class DaveEngine {
     async message(id, text) {
         const session = this.get(id);
         session.history.push({ role: "user", content: text });
+        session.sugestoes = [];
         let reply;
 
         // Pediu para falar com uma pessoa: card para a equipe do BotAí, com educação
@@ -271,6 +275,7 @@ ${buildSummary(session.sheet)}`;
         session.step = step;
         if (step.type === "resumo") {
             session.stage = "resumo";
+            session.sugestoes = ["Está tudo certo!", "Quero mudar uma coisa"];
             return `Perfeito, tenho tudo o que preciso! ✅\n\n${buildSummary(session.sheet)}`;
         }
         return this.speak(session, step, { isFirst, understood });
@@ -287,12 +292,15 @@ ${buildSummary(session.sheet)}`;
         const prompt = buildSpeechPrompt({ sheet: session.sheet, goal: step.goal, understood, isFirst, channel: session.channel, question });
         const r = await this.llm.chat(
             [{ role: "system", content: prompt }, ...session.history.slice(-8)],
-            { maxTokens: 300, temperature: 0.4, reasoningEffort: this.reasoning }
+            { maxTokens: 400, temperature: 0.4, reasoningEffort: this.reasoning }
         );
         const raw = String(r.content || "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
         const data = r.error ? null : parseJson(raw);
 
         const pergunta = data && questionOk(data.pergunta, step) ? String(data.pergunta).trim() : question;
+        // as sugestões da IA valem para a pergunta DELA; na pergunta pronta, só as do código
+        session.sugestoes = pergunta !== question ? limpaSugestoes(data.sugestoes, pergunta) : [];
+        if (!session.sugestoes.length && step.palpite) session.sugestoes = ["Sim, isso mesmo", "Não, é outro"];
         let ack = cleanAck(data ? data.confirmacao : raw, [question, pergunta]);
         if (r.error || !ack || ack.length > 280 || !pricesKnown(ack, session.sheet)) {
             ack = isFirst ? "Oi! Eu sou o Dave, do BotAí, e vou criar seu assistente em poucos minutos." : understood ? "Anotado ✅" : "";
@@ -417,6 +425,8 @@ Quando estiver tudo certo, me diga "aprovado". Se quiser mudar algo, é só me d
         session.testdrive.push({ role: "user", content: text });
         const history = session.testdrive.slice(-LIMITS.historyMessages);
         let reply = "";
+        let sugestoes = [];
+        let reacao = null;
         for (let attempt = 0; attempt < 2 && !reply; attempt++) {
             const r = await this.llm.chat(
                 [{ role: "system", content: builder.buildAgentPrompt(new Date(), { query: text }) }, ...history],
@@ -424,12 +434,17 @@ Quando estiver tudo certo, me diga "aprovado". Se quiser mudar algo, é só me d
             );
             const v = validator.check(r.content);
             if (v.ok && v.human) reply = `Claro! 😊 Já chamei alguém da equipe de ${session.config.business.name}. Em instantes uma pessoa continua seu atendimento por aqui.`;
-            else if (v.ok) reply = v.text;
+            else if (v.ok) {
+                reply = v.text;
+                sugestoes = v.sugestoes || [];
+                reacao = v.reacao || null;
+            }
         }
         reply ||= "Desculpe, não tenho essa informação no momento.";
         session.testdrive.push({ role: "assistant", content: reply });
         await this.save();
-        return { reply };
+        // o bot criado também oferece respostas prontas e reage, igual a todos os nossos bots
+        return { reply: semMarcas(reply), sugestoes, reacao };
     }
 
     async activate(session) {

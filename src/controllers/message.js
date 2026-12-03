@@ -8,6 +8,8 @@ import { AbuseGuard } from "../services/abuse-guard.js";
 import { LIMITS } from "../config/plans.js";
 import { HandoffService, isHumanRequest } from "../services/handoff.js";
 import { semanticIndex } from "../services/semantic.js";
+import { avisaAgendamento, telefoneDeAvisos } from "../services/avisos.js";
+import { semMarcas } from "../services/decision.js";
 
 const SAFE_FALLBACK =
     "Desculpe, não tenho essa informação no momento. Posso ajudar com nossos serviços ou com um agendamento?";
@@ -96,7 +98,8 @@ export class MessageController {
      *   Para onde vai a resposta. Padrão: WhatsApp. O chat web passa um coletor.
      */
     async processMessage(phone, text, clientId = getClientId(phone), channel = {}) {
-        const send = channel.send || ((p, m) => this.whatsapp.send(p, m));
+        // WhatsApp não desenha opção dentro da frase: vai o texto limpo, sem [[ ]]
+        const send = channel.send || ((p, m) => this.whatsapp.send(p, semMarcas(m)));
         try {
             console.log(`\n${"=".repeat(70)}`);
             console.log(`📨 Nova mensagem de ${phone} para ${clientId}`);
@@ -177,7 +180,7 @@ export class MessageController {
                 }
                 conversation.push({ role: "assistant", content: message });
                 await this.db.saveConversation(clientId, phone, conversation.slice(-LIMITS.storedMessages));
-                await send(phone, message, { action: route.action || null });
+                await send(phone, message, { action: route.action || null, sugestoes: reply.sugestoes, reacao: reply.reacao, expressao: reply.expressao || "explicando" });
                 return;
             }
 
@@ -197,6 +200,10 @@ export class MessageController {
                 if (result?.message) {
                     aiResponse = result.message;
                     conversation[conversation.length - 1].content = aiResponse;
+                    // a mensagem mudou (confirmação real / horário ocupado): sugestões antigas não valem
+                    reply.sugestoes = result.status === "booked" ? ["Obrigado!", "Quero saber mais"] : [];
+                    // reserva feita = comemora; horário ocupado = explica as opções
+                    reply.expressao = result.status === "booked" ? "feliz" : "explicando";
                 }
             }
 
@@ -205,7 +212,7 @@ export class MessageController {
                 phone,
                 conversation.slice(-LIMITS.storedMessages)
             );
-            await send(phone, aiResponse);
+            await send(phone, aiResponse, { sugestoes: reply.sugestoes || [], reacao: reply.reacao || null, expressao: reply.expressao || null });
 
             console.log("✅ Mensagem processada com sucesso!\n");
         } catch (error) {
@@ -233,7 +240,7 @@ export class MessageController {
             kind: "atendimento",
             clientId,
             businessName: config.business.name,
-            notifyPhone: config.handoff?.phone || config.owner?.phone || null,
+            notifyPhone: telefoneDeAvisos(clientId, config),
             contact: { phone, name },
             stage: lastBot ? `última resposta do bot: "${String(lastBot.content).slice(0, 120)}"` : "início da conversa",
             reason: `pediu atendimento humano: "${String(text).slice(0, 120)}"`,
@@ -298,7 +305,7 @@ export class MessageController {
             }
             if (result.ok) {
                 console.log(`✅ IA respondeu (tentativa ${attempt})`);
-                return { text: result.text, outOfScope: result.outOfScope, route: result.route, usage };
+                return { text: result.text, outOfScope: result.outOfScope, route: result.route, sugestoes: result.sugestoes, reacao: result.reacao, expressao: result.expressao, usage };
             }
 
             console.warn(
@@ -430,6 +437,21 @@ export class MessageController {
 
             console.log(`✅ Agendamento criado: ${appointmentId}`);
 
+            // o dono PRECISA saber: destaque no monitor + WhatsApp de avisos
+            await avisaAgendamento({
+                clientId,
+                businessName: config.business?.name || clientId,
+                agendamento: {
+                    nome: extracted.nome,
+                    telefone: extracted.telefone,
+                    servicos: serviceDetails.map((s) => s.name).join(", "),
+                    dataTexto: this.formatDate(extracted.data),
+                    hora: extracted.hora,
+                },
+                notifyPhone: telefoneDeAvisos(clientId, config),
+                whatsapp: this.whatsapp,
+            });
+
             const total = serviceDetails.reduce((sum, s) => sum + (s.price || 0), 0);
 
             return {
@@ -477,7 +499,7 @@ export class MessageController {
      */
     buildConfirmation(data, config) {
         const servicesText = data.servicos
-            .map((s) => `   • ${s.name} - R$ ${Number(s.price || 0).toFixed(2)} (${s.duration}min)`)
+            .map((s) => `   • ${s.name}${Number(s.price) > 0 ? ` - R$ ${Number(s.price).toFixed(2)}` : ""} (${s.duration}min)`)
             .join("\n");
 
         let message = `✅ AGENDAMENTO CONFIRMADO!\n\n`;
@@ -487,7 +509,7 @@ export class MessageController {
         message += `📅 Data: ${this.formatDate(data.data)}\n`;
         message += `⏰ Horário: ${data.hora}\n`;
         message += `⏱️  Duração total: ${data.totalDuration} minutos\n`;
-        message += `💰 Total: R$ ${data.total.toFixed(2)}\n\n`;
+        message += data.total > 0 ? `💰 Total: R$ ${data.total.toFixed(2)}\n\n` : `\n`;
 
         if (data.profissional) {
             message += `👨‍💼 Profissional: ${data.profissional}\n\n`;
