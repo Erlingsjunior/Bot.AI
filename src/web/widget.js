@@ -238,8 +238,34 @@
     });
     // o "X" dentro do chat (importante no celular, onde o balão some) pede para fechar
     window.addEventListener("message", function (e) {
-        if (e.origin === origem && e.data === "botai:fechar") alterna(false);
+        if (e.origin !== origem) return;
+        if (e.data === "botai:fechar") alterna(false);
+        // link tocado dentro do chat: mesmo site → vai na MESMA aba (no celular, aba nova é bloqueada)
+        if (e.data && e.data.botai === "ir" && typeof e.data.href === "string") vaiPara(e.data.href);
     });
+
+    function vaiPara(href) {
+        var url;
+        try {
+            url = new URL(href, location.href);
+        } catch (erro) {
+            return;
+        }
+        if (url.protocol !== "https:" && url.protocol !== "http:") return;
+        var semWww = function (h) { return h.replace(/^www\./, ""); };
+        if (semWww(url.hostname) !== semWww(location.hostname)) {
+            window.open(url.href, "_blank", "noopener");
+            return;
+        }
+        alterna(false);
+        // mesmo site: usa o endereço da página atual (com ou sem www) para não recarregar à toa
+        var destino = url.pathname + url.search + url.hash;
+        if (url.pathname === location.pathname && url.search === location.search && url.hash) {
+            location.hash = url.hash; // mesma página: só rola até a seção (ex.: #criar)
+        } else {
+            location.assign(location.origin + destino);
+        }
+    }
 
     document.body.appendChild(box);
     document.body.appendChild(btn);

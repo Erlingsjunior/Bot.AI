@@ -205,6 +205,15 @@
     if (!op || op.disabled || b.disabled) return;
     envia(op.textContent);
   });
+  // LINKS: no celular, abrir aba nova a partir do chat costuma ser bloqueado (e no navegador
+  // de dentro do WhatsApp/Instagram nem existe). Então o chat pede ao site que o hospeda
+  // para ir até a página NA MESMA ABA; o widget decide (mesmo site → mesma aba; outro → aba nova).
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a || window.parent === window || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    window.parent.postMessage({ botai: "ir", href: a.href }, "*");
+  });
   const rola = () => { msgs.scrollTop = msgs.scrollHeight; };
   function fala(texto, quem) {
     const d = document.createElement("div");
