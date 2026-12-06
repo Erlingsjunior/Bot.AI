@@ -18,8 +18,12 @@ import { telefoneDeAvisos } from "./services/avisos.js";
 import { limpaSugestoes, semMarcas } from "./services/decision.js";
 import { ARQUIVOS_DE_AVATAR, avatarDoNegocio } from "./config/avatares.js";
 import { enviarResumoDoDia, agendarResumoDiario } from "./services/resumo-do-dia.js";
+import { agendarCopiaDiaria } from "./services/copia-de-seguranca.js";
 
 const fastify = Fastify({
+    // ao ligar, o motor testa a IA; com o LM Studio ainda carregando o modelo
+    // (PC acabou de ligar) isso passa dos 10 s padrão e o motor desistia
+    pluginTimeout: 90000,
     logger: {
         transport: {
             target: "pino-pretty",
@@ -580,13 +584,20 @@ fastify.post("/webhook/payment", async (request, reply) => {
  * GET /health
  * Health check
  */
-fastify.get("/health", async (request, reply) => {
-    const llm = new LLMService();
-    const whatsapp = new WhatsAppService();
+// Público e SEM chamar a IA: qualquer um na internet pode abrir este endereço,
+// então ele não pode gastar crédito. O vigia (scripts/vigia.js) usa esta rota.
+fastify.get("/health", async () => ({
+    status: db?.initialized ? "ok" : "iniciando",
+    timestamp: new Date().toISOString(),
+    no_ar_ha_segundos: Math.round(process.uptime()),
+    database: db?.initialized ? "online" : "offline",
+}));
 
-    const llmOk = await llm.testConnection();
-    const whatsappOk = await whatsapp.testConnection();
-
+// Checagem completa (manda UMA pergunta curta para a IA e testa o WhatsApp):
+// só com a chave de admin, porque pode gastar crédito da API.
+fastify.get("/api/admin/health-completo", ADMIN, async () => {
+    const llmOk = await new LLMService().testConnection();
+    const whatsappOk = await new WhatsAppService().testConnection();
     return {
         status: "ok",
         timestamp: new Date().toISOString(),
@@ -784,6 +795,8 @@ const start = async () => {
 
         await fastify.listen({ port, host });
         agendarResumoDiario((dia) => enviarResumos(dia));
+        // cópia de segurança do banco: uma por dia em data/copias, guarda as últimas 14
+        if (db) agendarCopiaDiaria({ arquivo: db.filePath, pasta: path.join(path.dirname(db.filePath), "copias"), manter: 14 });
         console.log(`📊 Resumo do dia programado para as ${process.env.RESUMO_HORA ?? 20}h (${RESUMO_NEGOCIOS.join(", ")})`);
 
         console.log("=".repeat(70));
@@ -803,9 +816,26 @@ const start = async () => {
 
 start();
 
-// Tratamento de shutdown
-process.on("SIGINT", async () => {
+// Tratamento de shutdown (Ctrl+C ou o vigia pedindo): termina de gravar o banco antes de sair
+async function encerrar() {
     console.log("\n\n👋 Encerrando servidor...");
     await fastify.close();
+    await db?.saveQueue;
     process.exit(0);
-});
+}
+process.on("SIGINT", encerrar);
+process.on("SIGTERM", encerrar);
+
+// Ligado pelo vigia: se o vigia for fechado à força (no Windows o filho não morre
+// junto), o motor sai sozinho para não ficar segurando a porta 3001.
+const PID_DO_VIGIA = Number(process.env.BOTAI_VIGIA_PID) || 0;
+if (PID_DO_VIGIA) {
+    setInterval(() => {
+        try {
+            process.kill(PID_DO_VIGIA, 0);
+        } catch {
+            console.log("🛡️  Vigia fechado: encerrando o motor.");
+            encerrar();
+        }
+    }, 5000).unref();
+}

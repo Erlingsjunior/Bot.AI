@@ -29,10 +29,11 @@ function mostra(linha) {
     } catch {
         return;
     }
-    if (x.tipo === "agendamento" || x.tipo === "resumo") {
+    if (x.tipo === "agendamento" || x.tipo === "resumo" || x.tipo === "motor") {
         const largura = Math.min(process.stdout.columns || 80, 100);
-        const cor = x.tipo === "resumo" ? "\x1b[1;30;46m" : "\x1b[1;30;45m";
-        if (x.tipo === "agendamento") process.stdout.write("\x07"); // alerta sonoro: a aba do terminal pisca
+        // motor caiu/voltou (vem do vigia): fundo vermelho
+        const cor = x.tipo === "resumo" ? "\x1b[1;30;46m" : x.tipo === "motor" ? "\x1b[1;97;41m" : "\x1b[1;30;45m";
+        if (x.tipo !== "resumo") process.stdout.write("\x07"); // alerta sonoro: a aba do terminal pisca
         console.log(cor + " ".repeat(largura) + c.fim);
         const linhas = [...String(x.aviso).split("\n"), `às ${new Date(x.quando).toLocaleTimeString("pt-BR")}`];
         for (const l of linhas) console.log(`${cor}  ${l.padEnd(largura - 2)}${c.fim}`);
