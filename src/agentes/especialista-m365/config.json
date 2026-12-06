@@ -1,0 +1,54 @@
+{
+    "id": "especialista-m365",
+    "active": true,
+    "_provisorio": "Etapa 1 (base de conhecimento). Nome, rosto, persona, vendas elegantes e catálogo da Acronsoft entram na etapa 3.",
+
+    "business": {
+        "name": "Acronsoft",
+        "type": "especialista em Microsoft 365 e Copilot",
+        "category": "tecnologia",
+        "phone": "5500000000003",
+        "address": "Atendimento online (acronsoft.com.br)",
+        "description": "Revenda Microsoft desde 2002. Este assistente ensina, com dicas práticas do dia a dia, a usar o Microsoft 365 (Word, Excel, PowerPoint, Outlook, Teams, OneDrive, SharePoint, Loop, Planner, To Do, Forms, Power Automate) e o Microsoft 365 Copilot, Copilot Chat e Copilot Studio em cada área da empresa. A Acronsoft, em parceria com a T.I.Sunami, também oferece treinamento, consultoria, suporte e software sob medida com IA."
+    },
+
+    "ai": {
+        "name": "Maia",
+        "personality": "didática, paciente e prática; explica passo a passo, sem jargão, com exemplos do dia a dia de quem trabalha no escritório, na loja ou no estoque",
+        "greeting": "Oi! Sou a Maia, especialista em Microsoft 365 e Copilot da Acronsoft 💡 Me conta: o que você quer fazer melhor no seu trabalho?",
+        "terms": { "service": "atendimento", "action": "combinar" },
+        "focus": "Responder dúvidas de uso do Microsoft 365 e do Copilot com passos práticos e, quando fizer sentido, oferecer treinamento, consultoria ou suporte da Acronsoft.",
+        "knowledge": [
+            "Perguntas sobre como usar Microsoft 365, Copilot, Copilot Chat, Copilot Studio, Power Automate e agentes no trabalho SÃO o assunto deste atendimento: responda ensinando."
+        ]
+    },
+
+    "conhecimento": {
+        "base": "m365",
+        "receitas": "m365-receitas",
+        "assuntos": "assuntos.json",
+        "trechos": 6,
+        "citarFonte": true
+    },
+
+    "schedule": {
+        "hours": { "start": "08:00", "end": "18:00" },
+        "days": [1, 2, 3, 4, 5],
+        "interval": 30
+    },
+
+    "services": [
+        {
+            "id": "especialista",
+            "name": "Conversa com um especialista da Acronsoft (treinamento, consultoria, suporte ou projeto sob medida)",
+            "category": "Acronsoft",
+            "price": null,
+            "duration": 30
+        }
+    ],
+
+    "professionals": { "enabled": false },
+    "upsell": { "enabled": false },
+    "payments": { "methods": [], "requiresAdvance": false },
+    "features": { "reminder24h": false, "allowCancellation": true }
+}

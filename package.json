@@ -14,15 +14,26 @@
     "test:multi": "node test-multi-client.js",
     "test": "node --test --import ./tests/setup.js \"tests/**/*.test.js\"",
     "resumo": "node scripts/resumo.js",
-    "oficina": "node ferramentas/oficina-de-rostos/servidor.mjs"
+    "oficina": "node ferramentas/oficina-de-rostos/servidor.mjs",
+    "conhecimento:modelo": "node scripts/conhecimento/baixar-modelo.js",
+    "conhecimento:baixar": "node scripts/conhecimento/baixar.js",
+    "conhecimento:montar": "node scripts/conhecimento/montar.js",
+    "conhecimento:avaliar": "node scripts/conhecimento/avaliar.js",
+    "conhecimento:colher": "node scripts/conhecimento/colher.js",
+    "conhecimento:receitas": "node scripts/conhecimento/montar.js --receitas",
+    "conhecimento:medir": "node scripts/conhecimento/medir-prompt.js",
+    "conhecimento:verificar": "node scripts/conhecimento/verificar.js",
+    "conhecimento:cobertura": "node scripts/conhecimento/cobertura.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
     "@fastify/cors": "^9.0.1",
+    "@huggingface/tokenizers": "^0.2.0",
     "axios": "^1.6.5",
     "dotenv": "^16.3.1",
     "fastify": "^4.25.2",
     "googleapis": "^166.0.0",
+    "onnxruntime-web": "^1.31.1",
     "openai": "^4.24.1",
     "pino-pretty": "^13.1.2"
   }

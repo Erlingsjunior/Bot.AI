@@ -1,0 +1,185 @@
+{
+  "sobre": "Mapa de TEMAS do especialista: o que uma empresa média ou grande faz em cada área e onde o Microsoft 365 + Copilot ajudam. Cada tema vira uma 'gaveta' a encher com receitas. 'conformidade: true' marca temas de compliance (LGPD, retenção, trilha de auditoria, segregação de funções, uso responsável de IA). 'busca' são termos em inglês para a colheita dirigida (o grosso do conteúdo está em inglês). Prioridade 1 = encher primeiro.",
+  "areas": {
+    "RH": {
+      "nome": "Recursos humanos",
+      "temas": [
+        { "id": "RH-recrutamento", "nome": "Recrutamento e seleção (vaga, triagem, entrevistas)", "apps": ["CPC", "WRD", "OUT", "BKG", "FRM"], "prioridade": 1, "busca": "Copilot job description, interview scheduling Bookings, candidate screening Microsoft 365" },
+        { "id": "RH-onboarding", "nome": "Integração de novos funcionários (onboarding)", "apps": ["PAU", "SPO", "TMS", "AGT", "PLN"], "prioridade": 1, "busca": "employee onboarding Power Automate SharePoint Teams agent" },
+        { "id": "RH-ferias-ausencias", "nome": "Férias, folgas e ausências", "apps": ["PAU", "OUT", "SPO"], "prioridade": 1, "busca": "leave request approval Power Automate, out of office calendar" },
+        { "id": "RH-avaliacao", "nome": "Avaliação de desempenho e feedback", "apps": ["CPC", "WRD", "FRM", "VIV"], "prioridade": 2, "busca": "performance review Copilot, feedback Forms, Viva Goals" },
+        { "id": "RH-treinamento", "nome": "Treinamento e desenvolvimento (T&D)", "apps": ["VIV", "STR", "FRM", "TMS"], "prioridade": 2, "busca": "Viva Learning, training videos Stream, quiz Forms" },
+        { "id": "RH-comunicacao-interna", "nome": "Comunicação interna e clima", "apps": ["VIV", "SPO", "FRM", "TMS"], "prioridade": 2, "busca": "Viva Engage, SharePoint news, employee survey Forms, Viva Pulse" },
+        { "id": "RH-desligamento", "nome": "Desligamento (offboarding) e devolução de acessos", "apps": ["PAU", "ENT", "ODR"], "prioridade": 2, "busca": "employee offboarding OneDrive retention, remove access" },
+        { "id": "RH-politicas-agente", "nome": "Agente que responde dúvidas sobre políticas internas", "apps": ["AGT", "SPO"], "prioridade": 1, "busca": "HR policy agent Copilot SharePoint knowledge" },
+        { "id": "RH-cmp-dados-pessoais", "nome": "LGPD de dados de funcionários e candidatos (acesso restrito, retenção)", "apps": ["PVW", "SPO", "ENT"], "prioridade": 1, "conformidade": true, "busca": "HR sensitive data sensitivity labels, retention policy personal data, restrict SharePoint access" },
+        { "id": "RH-cmp-copilot", "nome": "Copilot sem expor salários e dados de RH (supercompartilhamento)", "apps": ["PVW", "SPO", "CPC"], "prioridade": 1, "conformidade": true, "busca": "Copilot oversharing HR data, restricted SharePoint search, sensitivity labels Copilot" }
+      ]
+    },
+    "VEN": {
+      "nome": "Vendas",
+      "temas": [
+        { "id": "VEN-prospeccao", "nome": "Prospecção e preparação de reunião com cliente", "apps": ["CPC", "TMS", "OUT"], "prioridade": 1, "busca": "Copilot prepare for customer meeting, sales prospecting Microsoft 365" },
+        { "id": "VEN-propostas", "nome": "Propostas, orçamentos e follow-up", "apps": ["WRD", "OUT", "CPC"], "prioridade": 1, "busca": "Copilot sales proposal Word, follow-up email Outlook" },
+        { "id": "VEN-funil", "nome": "Funil, metas e previsão de vendas", "apps": ["EXL", "PBI", "CPC"], "prioridade": 1, "busca": "sales pipeline Excel Copilot, sales forecast Power BI" },
+        { "id": "VEN-leads", "nome": "Captura e distribuição de leads", "apps": ["FRM", "PAU", "TMS", "LST"], "prioridade": 1, "busca": "lead capture Forms Power Automate Teams notification" },
+        { "id": "VEN-catalogo-agente", "nome": "Agente de catálogo, preços e argumentos de venda", "apps": ["AGT", "SPO"], "prioridade": 2, "busca": "sales agent Copilot product catalog SharePoint" },
+        { "id": "VEN-crm", "nome": "Copilot com CRM (Dynamics, Salesforce) e Copilot for Sales", "apps": ["CPC", "OUT", "TMS"], "prioridade": 2, "busca": "Microsoft 365 Copilot for Sales CRM Outlook Teams" },
+        { "id": "VEN-cmp-lgpd", "nome": "LGPD de leads e clientes (consentimento, dado em canal fechado)", "apps": ["PVW", "TMS", "SPO"], "prioridade": 1, "conformidade": true, "busca": "customer personal data DLP Teams, consent records" },
+        { "id": "VEN-cmp-gravacao", "nome": "Gravação e transcrição de reuniões com cliente (aviso e retenção)", "apps": ["TMS", "PVW"], "prioridade": 2, "conformidade": true, "busca": "Teams meeting recording transcription consent retention policy" }
+      ]
+    },
+    "SAC": {
+      "nome": "Atendimento ao cliente e pós-venda",
+      "temas": [
+        { "id": "SAC-caixa-compartilhada", "nome": "Caixa de e-mail compartilhada e respostas padrão", "apps": ["OUT", "CPC"], "prioridade": 1, "busca": "shared mailbox Outlook, quick parts templates, Copilot reply" },
+        { "id": "SAC-chamados", "nome": "Registro e acompanhamento de chamados de clientes", "apps": ["LST", "PAU", "FRM", "TMS"], "prioridade": 1, "busca": "Microsoft Lists issue tracker, Forms Power Automate ticket" },
+        { "id": "SAC-base-respostas", "nome": "Agente com base de respostas para o atendimento", "apps": ["AGT", "SPO"], "prioridade": 1, "busca": "customer service agent Copilot Studio knowledge" },
+        { "id": "SAC-pesquisa-satisfacao", "nome": "Pesquisa de satisfação e análise de reclamações", "apps": ["FRM", "EXL", "CPC"], "prioridade": 2, "busca": "customer satisfaction survey Forms, analyze feedback Copilot Excel" },
+        { "id": "SAC-agendamento", "nome": "Agendamento de visitas e atendimentos", "apps": ["BKG", "OUT"], "prioridade": 2, "busca": "Microsoft Bookings appointments" },
+        { "id": "SAC-cmp-registros", "nome": "Guarda de registros de atendimento e dados do cliente (LGPD)", "apps": ["PVW", "OUT"], "prioridade": 2, "conformidade": true, "busca": "retention policy mailbox, DLP customer data email" }
+      ]
+    },
+    "MKT": {
+      "nome": "Marketing e comunicação",
+      "temas": [
+        { "id": "MKT-conteudo", "nome": "Textos de campanha, posts e newsletters com Copilot", "apps": ["CPC", "WRD", "OUT"], "prioridade": 1, "busca": "Copilot marketing content, newsletter Outlook, social posts" },
+        { "id": "MKT-imagens-video", "nome": "Imagens e vídeos (Designer, Clipchamp)", "apps": ["CPC", "STR", "PPT"], "prioridade": 1, "busca": "Microsoft Designer Copilot images, Clipchamp video" },
+        { "id": "MKT-calendario", "nome": "Calendário editorial e campanhas", "apps": ["PLN", "LST", "LOP"], "prioridade": 2, "busca": "content calendar Planner Lists Loop" },
+        { "id": "MKT-pesquisa", "nome": "Pesquisas de mercado e análise de resultados", "apps": ["FRM", "EXL", "PBI"], "prioridade": 2, "busca": "market survey Forms, campaign results Excel Copilot Power BI" },
+        { "id": "MKT-eventos", "nome": "Eventos e webinars", "apps": ["TMS", "BKG", "FRM"], "prioridade": 2, "busca": "Teams webinar town hall registration" },
+        { "id": "MKT-marca", "nome": "Modelos com a marca da empresa (PowerPoint e Word)", "apps": ["PPT", "WRD", "SPO"], "prioridade": 2, "busca": "organization assets library brand templates Copilot PowerPoint" },
+        { "id": "MKT-cmp-ia-responsavel", "nome": "Uso responsável de IA: direitos de imagem, autoria e revisão humana", "apps": ["CPC"], "prioridade": 1, "conformidade": true, "busca": "responsible AI generated content copyright review, AI disclosure" },
+        { "id": "MKT-cmp-lgpd", "nome": "LGPD em listas de contatos e campanhas", "apps": ["PVW", "EXL"], "prioridade": 2, "conformidade": true, "busca": "personal data marketing lists DLP sensitivity" }
+      ]
+    },
+    "CMP": {
+      "nome": "Compras e suprimentos",
+      "temas": [
+        { "id": "CMP-requisicao", "nome": "Requisição e aprovação de compras por alçada", "apps": ["PAU", "LST", "FRM", "TMS"], "prioridade": 1, "busca": "purchase request approval Power Automate, approval thresholds" },
+        { "id": "CMP-cotacao", "nome": "Cotação e comparação de fornecedores", "apps": ["EXL", "CPC", "OUT"], "prioridade": 1, "busca": "compare supplier quotes Excel Copilot" },
+        { "id": "CMP-fornecedores", "nome": "Cadastro e avaliação de fornecedores", "apps": ["LST", "FRM", "PBI"], "prioridade": 2, "busca": "vendor management Microsoft Lists, supplier evaluation" },
+        { "id": "CMP-documentos", "nome": "Notas fiscais e documentos de fornecedor (extração com IA)", "apps": ["PAU", "ODR", "SPO"], "prioridade": 1, "busca": "AI Builder invoice processing, save attachments SharePoint" },
+        { "id": "CMP-cmp-segregacao", "nome": "Segregação de funções e trilha de auditoria nas compras", "apps": ["PAU", "PVW", "SPO"], "prioridade": 1, "conformidade": true, "busca": "approval audit trail Power Automate, segregation of duties, version history" }
+      ]
+    },
+    "ALM": {
+      "nome": "Almoxarifado, estoque e logística",
+      "temas": [
+        { "id": "ALM-controle-estoque", "nome": "Controle de estoque (entradas, saídas, estoque mínimo)", "apps": ["EXL", "LST", "PAP"], "prioridade": 1, "busca": "inventory tracking Excel Lists Power Apps" },
+        { "id": "ALM-alerta-minimo", "nome": "Alerta de estoque mínimo e reposição", "apps": ["PAU", "TMS", "EXL"], "prioridade": 1, "busca": "low stock alert Power Automate Excel" },
+        { "id": "ALM-inventario", "nome": "Inventário com celular (contagem, código de barras, fotos)", "apps": ["PAP", "LST", "FRM"], "prioridade": 1, "busca": "inventory count Power Apps barcode scanner mobile" },
+        { "id": "ALM-requisicao-material", "nome": "Requisição interna de materiais", "apps": ["FRM", "PAU", "LST"], "prioridade": 2, "busca": "material request form approval" },
+        { "id": "ALM-recebimento", "nome": "Recebimento e conferência de mercadorias", "apps": ["PAP", "PAU", "SPO"], "prioridade": 2, "busca": "goods receipt Power Apps photo SharePoint" },
+        { "id": "ALM-indicadores", "nome": "Indicadores (giro, ruptura, curva ABC)", "apps": ["EXL", "PBI", "CPC"], "prioridade": 2, "busca": "inventory turnover ABC analysis Excel Copilot Power BI" },
+        { "id": "ALM-logistica", "nome": "Entregas, rotas e comunicação com transportadoras", "apps": ["LST", "PAU", "OUT"], "prioridade": 3, "busca": "delivery tracking Lists Power Automate" },
+        { "id": "ALM-cmp-rastreabilidade", "nome": "Rastreabilidade e inventário auditável (quem mexeu, quando)", "apps": ["LST", "SPO", "PVW"], "prioridade": 1, "conformidade": true, "busca": "version history Lists audit log, inventory audit trail" }
+      ]
+    },
+    "OPR": {
+      "nome": "Operações, produção e qualidade",
+      "temas": [
+        { "id": "OPR-procedimentos", "nome": "Procedimentos operacionais (POP) e instruções de trabalho", "apps": ["WRD", "SPO", "AGT", "STR"], "prioridade": 2, "busca": "standard operating procedures SharePoint, Copilot agent procedures" },
+        { "id": "OPR-checklists", "nome": "Checklists e inspeções no celular", "apps": ["FRM", "PAP", "LST"], "prioridade": 2, "busca": "inspection checklist Forms Power Apps" },
+        { "id": "OPR-ocorrencias", "nome": "Ocorrências, não conformidades e ações corretivas", "apps": ["LST", "PAU", "PLN"], "prioridade": 2, "busca": "incident tracking Lists, corrective action Planner" },
+        { "id": "OPR-turnos", "nome": "Escalas, turnos e trabalhadores de linha de frente", "apps": ["TMS"], "prioridade": 3, "busca": "Teams Shifts frontline workers" },
+        { "id": "OPR-cmp-qualidade", "nome": "Controle de documentos da qualidade (versão aprovada, ISO)", "apps": ["SPO", "PAU", "PVW"], "prioridade": 2, "conformidade": true, "busca": "document control SharePoint approval versioning ISO" }
+      ]
+    },
+    "FIN": {
+      "nome": "Financeiro, contabilidade e fiscal",
+      "temas": [
+        { "id": "FIN-despesas", "nome": "Análise de despesas e custos", "apps": ["EXL", "CPC", "PBI"], "prioridade": 1, "busca": "expense analysis Excel Copilot" },
+        { "id": "FIN-reembolso", "nome": "Reembolso e adiantamentos com aprovação", "apps": ["PAU", "FRM", "LST"], "prioridade": 1, "busca": "expense reimbursement approval Power Automate" },
+        { "id": "FIN-contas-pagar", "nome": "Contas a pagar: boletos, notas e vencimentos", "apps": ["PAU", "OUT", "EXL"], "prioridade": 1, "busca": "accounts payable invoice processing AI Builder, due date reminder" },
+        { "id": "FIN-fechamento", "nome": "Fechamento do mês, conciliação e relatórios", "apps": ["EXL", "CPC", "PBI"], "prioridade": 1, "busca": "month end close Excel Copilot reconciliation" },
+        { "id": "FIN-orcamento", "nome": "Orçamento e previsão (forecast)", "apps": ["EXL", "PBI", "CPC"], "prioridade": 2, "busca": "budget forecast Excel Copilot Power BI" },
+        { "id": "FIN-formulas", "nome": "Fórmulas e análises no Excel com IA (PROCX, dinâmica, Python)", "apps": ["EXL", "CPC"], "prioridade": 1, "busca": "Excel Copilot formulas XLOOKUP PivotTable Python in Excel" },
+        { "id": "FIN-cmp-trilha", "nome": "Trilha de auditoria, alçadas e segregação de funções", "apps": ["PAU", "SPO", "PVW"], "prioridade": 1, "conformidade": true, "busca": "financial approvals audit trail, segregation of duties Power Automate" },
+        { "id": "FIN-cmp-retencao", "nome": "Guarda de documentos fiscais pelo prazo legal", "apps": ["PVW", "SPO"], "prioridade": 1, "conformidade": true, "busca": "retention labels financial records SharePoint" },
+        { "id": "FIN-cmp-planilhas", "nome": "Planilhas confidenciais: rótulos, proteção e compartilhamento", "apps": ["PVW", "EXL", "ODR"], "prioridade": 1, "conformidade": true, "busca": "sensitivity label Excel encrypt, sharing links expiration" }
+      ]
+    },
+    "JUR": {
+      "nome": "Jurídico e contratos",
+      "temas": [
+        { "id": "JUR-leitura-contratos", "nome": "Leitura e resumo de contratos", "apps": ["WRD", "CPC"], "prioridade": 1, "busca": "Copilot Word contract review summarize clauses" },
+        { "id": "JUR-comparar-versoes", "nome": "Comparar versões e revisar alterações", "apps": ["WRD", "CPC"], "prioridade": 1, "busca": "Word compare documents track changes Copilot" },
+        { "id": "JUR-gestao-contratos", "nome": "Gestão de contratos: prazos, vencimentos e renovações", "apps": ["LST", "PAU", "SPO"], "prioridade": 1, "busca": "contract management SharePoint Lists expiration reminder" },
+        { "id": "JUR-assinatura", "nome": "Assinatura eletrônica e aprovações", "apps": ["PAU", "SPO", "WRD"], "prioridade": 2, "busca": "eSignature Microsoft 365 approvals SharePoint" },
+        { "id": "JUR-modelos", "nome": "Modelos de documentos e cláusulas padrão", "apps": ["WRD", "SPO", "AGT"], "prioridade": 2, "busca": "document templates SharePoint, clause library Copilot" },
+        { "id": "JUR-cmp-ediscovery", "nome": "Retenção legal e busca de documentos (eDiscovery)", "apps": ["PVW"], "prioridade": 2, "conformidade": true, "busca": "eDiscovery legal hold Microsoft Purview" },
+        { "id": "JUR-cmp-confidencial", "nome": "Documentos confidenciais e Copilot (rótulos, quem pode ver)", "apps": ["PVW", "SPO", "CPC"], "prioridade": 1, "conformidade": true, "busca": "sensitivity labels Copilot confidential documents" }
+      ]
+    },
+    "CPL": {
+      "nome": "Compliance, riscos, auditoria e privacidade (LGPD)",
+      "temas": [
+        { "id": "CPL-governanca-copilot", "nome": "Governança do Copilot: o que ele enxerga e supercompartilhamento", "apps": ["CPC", "SPO", "PVW"], "prioridade": 1, "conformidade": true, "busca": "Copilot oversharing SharePoint Advanced Management data access governance" },
+        { "id": "CPL-rotulos", "nome": "Rótulos de confidencialidade (público, interno, confidencial)", "apps": ["PVW"], "prioridade": 1, "conformidade": true, "busca": "sensitivity labels Microsoft Purview getting started" },
+        { "id": "CPL-dlp", "nome": "Prevenção de perda de dados (DLP): CPF, cartão, dados sensíveis", "apps": ["PVW", "TMS", "OUT"], "prioridade": 1, "conformidade": true, "busca": "data loss prevention policy Purview Teams Outlook Brazil CPF" },
+        { "id": "CPL-retencao", "nome": "Retenção e descarte de documentos e conversas", "apps": ["PVW"], "prioridade": 1, "conformidade": true, "busca": "retention policies labels Microsoft Purview" },
+        { "id": "CPL-auditoria", "nome": "Auditoria: quem acessou, editou, compartilhou (e o que o Copilot fez)", "apps": ["PVW", "ENT"], "prioridade": 1, "conformidade": true, "busca": "Microsoft Purview audit log Copilot interactions" },
+        { "id": "CPL-lgpd", "nome": "LGPD: mapa de dados pessoais e pedidos de titulares", "apps": ["PVW", "LST", "PAU"], "prioridade": 1, "conformidade": true, "busca": "data subject requests, personal data discovery Purview LGPD" },
+        { "id": "CPL-ia-responsavel", "nome": "Política de uso de IA na empresa e treinamento", "apps": ["CPC", "AGT", "SPO"], "prioridade": 1, "conformidade": true, "busca": "AI acceptable use policy Copilot adoption responsible AI" },
+        { "id": "CPL-agentes", "nome": "Governança de agentes (quem cria, aprova e publica)", "apps": ["AGT", "PAU"], "prioridade": 1, "conformidade": true, "busca": "agent governance Copilot Studio Power Platform admin, Agent 365" },
+        { "id": "CPL-comunicacoes", "nome": "Conformidade nas comunicações e barreiras de informação", "apps": ["PVW", "TMS"], "prioridade": 3, "conformidade": true, "busca": "communication compliance information barriers" },
+        { "id": "CPL-canal-denuncia", "nome": "Canal de ética e denúncias (sigilo)", "apps": ["FRM", "LST", "PAU"], "prioridade": 2, "conformidade": true, "busca": "anonymous reporting Forms, whistleblower" }
+      ]
+    },
+    "GES": {
+      "nome": "Gestão e liderança",
+      "temas": [
+        { "id": "GES-reunioes", "nome": "Reuniões produtivas: pauta, ata e tarefas", "apps": ["TMS", "CPC", "LOP"], "prioridade": 1, "busca": "Teams Copilot meeting recap, intelligent recap, Loop notes" },
+        { "id": "GES-indicadores", "nome": "Indicadores e painéis da gestão", "apps": ["PBI", "EXL", "CPC"], "prioridade": 1, "busca": "Power BI Copilot dashboard, KPI Excel" },
+        { "id": "GES-equipe", "nome": "Acompanhar a equipe: tarefas, carga e prioridades", "apps": ["PLN", "TMS", "CPC"], "prioridade": 1, "busca": "Planner team workload, Copilot catch up" },
+        { "id": "GES-decisoes", "nome": "Preparar decisões: resumos, comparações e cenários", "apps": ["CPC", "WRD", "EXL"], "prioridade": 2, "busca": "Copilot researcher analyst, decision brief" },
+        { "id": "GES-adocao", "nome": "Adoção do Copilot: começar, medir uso e retorno", "apps": ["CPC", "VIV"], "prioridade": 1, "busca": "Copilot adoption, Copilot Analytics, Viva Insights ROI" },
+        { "id": "GES-caixa-entrada", "nome": "Caixa de entrada e agenda do gestor", "apps": ["OUT", "CPC"], "prioridade": 2, "busca": "Outlook Copilot prioritize inbox, schedule focus time" }
+      ]
+    },
+    "PMO": {
+      "nome": "Projetos (PMO)",
+      "temas": [
+        { "id": "PMO-planejamento", "nome": "Planejamento de projeto (escopo, cronograma, riscos)", "apps": ["PLN", "LOP", "CPC"], "prioridade": 2, "busca": "Planner premium project plan Copilot, Loop workspace" },
+        { "id": "PMO-status", "nome": "Relatório de status e comunicação com patrocinadores", "apps": ["CPC", "PPT", "LOP"], "prioridade": 2, "busca": "status report Copilot PowerPoint Loop" },
+        { "id": "PMO-documentacao", "nome": "Documentação e lições aprendidas", "apps": ["SPO", "ONE", "AGT"], "prioridade": 3, "busca": "project documentation SharePoint OneNote agent" }
+      ]
+    },
+    "ESC": {
+      "nome": "Escritório e rotina administrativa",
+      "temas": [
+        { "id": "ESC-email", "nome": "E-mail: resumir, responder e organizar", "apps": ["OUT", "CPC"], "prioridade": 1, "busca": "Outlook Copilot summarize draft, rules, focused inbox" },
+        { "id": "ESC-agenda", "nome": "Agenda e reuniões (marcar, achar horário)", "apps": ["OUT", "TMS", "BKG"], "prioridade": 1, "busca": "Outlook scheduling assistant, Copilot schedule meeting" },
+        { "id": "ESC-documentos", "nome": "Documentos: escrever, revisar e transformar (Word, PowerPoint)", "apps": ["WRD", "PPT", "CPC"], "prioridade": 1, "busca": "Copilot Word draft rewrite, PowerPoint from document" },
+        { "id": "ESC-arquivos", "nome": "Arquivos: salvar, achar, compartilhar e recuperar", "apps": ["ODR", "SPO"], "prioridade": 1, "busca": "OneDrive sharing, restore files, search Microsoft 365" },
+        { "id": "ESC-tarefas", "nome": "Tarefas e lembretes pessoais", "apps": ["TDO", "PLN", "OUT"], "prioridade": 1, "busca": "Microsoft To Do Planner Outlook tasks" },
+        { "id": "ESC-automacao", "nome": "Pequenas automações do dia a dia", "apps": ["PAU"], "prioridade": 1, "busca": "Power Automate templates everyday automation" },
+        { "id": "ESC-anotacoes", "nome": "Anotações e colaboração (OneNote, Loop, Whiteboard)", "apps": ["ONE", "LOP", "WBD"], "prioridade": 2, "busca": "OneNote Copilot, Loop components, Whiteboard" },
+        { "id": "ESC-prompts", "nome": "Como pedir bem ao Copilot (prompts)", "apps": ["CPC"], "prioridade": 1, "busca": "Copilot prompting tips goal context source expectations" }
+      ]
+    },
+    "TI": {
+      "nome": "TI e administração do Microsoft 365",
+      "temas": [
+        { "id": "TI-licencas", "nome": "Licenças: quem tem o quê, Copilot Chat x Microsoft 365 Copilot", "apps": ["CPC", "ENT"], "prioridade": 1, "busca": "Microsoft 365 Copilot license assign admin center, Copilot Chat" },
+        { "id": "TI-implantacao-copilot", "nome": "Implantação do Copilot: preparar dados e permissões", "apps": ["CPC", "SPO", "PVW"], "prioridade": 1, "busca": "Copilot deployment readiness, data access governance" },
+        { "id": "TI-suporte", "nome": "Help desk interno: chamados e base de soluções", "apps": ["LST", "PAU", "AGT", "TMS"], "prioridade": 1, "busca": "IT help desk Lists Power Automate agent Teams" },
+        { "id": "TI-teams-admin", "nome": "Teams e SharePoint: criação de equipes, sites e convidados", "apps": ["TMS", "SPO"], "prioridade": 2, "busca": "Teams governance guest access, SharePoint site provisioning" },
+        { "id": "TI-power-platform", "nome": "Power Platform: ambientes, conectores e políticas", "apps": ["PAU", "PAP", "AGT"], "prioridade": 2, "busca": "Power Platform environments DLP connectors admin" },
+        { "id": "TI-dispositivos", "nome": "Celulares e computadores da empresa (Intune)", "apps": ["ENT"], "prioridade": 2, "busca": "Intune app protection policies BYOD" },
+        { "id": "TI-backup-recuperacao", "nome": "Recuperação de arquivos, e-mails e versões", "apps": ["ODR", "SPO", "OUT"], "prioridade": 2, "busca": "restore OneDrive, SharePoint recycle bin, recover deleted email" }
+      ]
+    },
+    "SEG": {
+      "nome": "Segurança da informação",
+      "temas": [
+        { "id": "SEG-mfa", "nome": "Login seguro: MFA, senhas e acesso condicional", "apps": ["ENT"], "prioridade": 1, "conformidade": true, "busca": "MFA Microsoft Entra conditional access security defaults" },
+        { "id": "SEG-phishing", "nome": "Phishing e e-mails suspeitos (como reconhecer e reportar)", "apps": ["OUT", "ENT"], "prioridade": 1, "conformidade": true, "busca": "report phishing Outlook, Defender for Office 365 attack simulation" },
+        { "id": "SEG-compartilhamento", "nome": "Compartilhamento externo seguro (links, convidados, expiração)", "apps": ["ODR", "SPO", "TMS"], "prioridade": 1, "conformidade": true, "busca": "external sharing settings SharePoint OneDrive link expiration" },
+        { "id": "SEG-dados-sensiveis-ia", "nome": "O que NÃO colar na IA e como o Copilot protege os dados", "apps": ["CPC"], "prioridade": 1, "conformidade": true, "busca": "Copilot enterprise data protection, Copilot Chat EDP" },
+        { "id": "SEG-incidentes", "nome": "Conta invadida ou arquivo vazado: o que fazer", "apps": ["ENT", "PVW"], "prioridade": 2, "conformidade": true, "busca": "compromised account response Microsoft 365" }
+      ]
+    }
+  }
+}
