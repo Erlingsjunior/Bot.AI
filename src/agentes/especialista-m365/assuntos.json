@@ -1,0 +1,536 @@
+{
+  "sobre": "Mapa de assuntos (o 'carrossel'). Toda receita e todo trecho de documentação recebe códigos de ÁREA e de APLICATIVO. A busca primeiro descobre de que assunto é a pergunta e procura só nessas gavetas; se acharem pouco, abre para a biblioteca toda. Áreas e apps são as gavetas; temas.json detalha os temas de cada área. Código de receita: ÁREA-APP-NN (ex.: VEN-OUT-01 = Vendas › Outlook › receita 1). 'termos' são começos de palavra, sem acento.",
+  "areas": {
+    "RH": {
+      "nome": "Recursos humanos",
+      "termos": [
+        "rh",
+        "recursos humanos",
+        "ferias",
+        "vaga",
+        "recrut",
+        "contrata",
+        "admiss",
+        "demiss",
+        "onboarding",
+        "integracao",
+        "boas-vindas",
+        "funcionario",
+        "colaborador",
+        "beneficio",
+        "folha",
+        "treinamento interno",
+        "clima",
+        "avaliacao de desempenho",
+        "ponto"
+      ]
+    },
+    "VEN": {
+      "nome": "Vendas e atendimento comercial",
+      "termos": [
+        "vend",
+        "venda",
+        "cliente",
+        "lead",
+        "proposta",
+        "orcamento",
+        "funil",
+        "pipeline",
+        "comercial",
+        "prospec",
+        "negocia",
+        "follow",
+        "catalogo",
+        "meta de venda",
+        "crm"
+      ]
+    },
+    "ALM": {
+      "nome": "Almoxarifado, estoque e logística",
+      "termos": [
+        "almox",
+        "estoque",
+        "inventario",
+        "material",
+        "materiais",
+        "entrada de mercadoria",
+        "saida de material",
+        "requisicao de material",
+        "deposito",
+        "recebimento",
+        "reposicao",
+        "estoque minimo",
+        "logistica",
+        "entrega",
+        "transportadora",
+        "rastreab",
+        "curva abc",
+        "giro"
+      ]
+    },
+    "ESC": {
+      "nome": "Escritório e rotina administrativa",
+      "termos": [
+        "email",
+        "e-mail",
+        "anexo",
+        "reuniao",
+        "agenda",
+        "tarefa",
+        "lembrete",
+        "documento",
+        "apresenta",
+        "ata",
+        "organiz",
+        "rotina",
+        "caixa de entrada",
+        "secretaria",
+        "administrativ"
+      ]
+    },
+    "FIN": {
+      "nome": "Financeiro e contabilidade",
+      "termos": [
+        "financ",
+        "despesa",
+        "reembolso",
+        "conta a pagar",
+        "contas a pagar",
+        "conta a receber",
+        "fatura",
+        "boleto",
+        "fluxo de caixa",
+        "custo",
+        "gasto",
+        "contab",
+        "conciliac",
+        "filiais",
+        "dre"
+      ]
+    },
+    "JUR": {
+      "nome": "Jurídico e conformidade",
+      "termos": [
+        "jurid",
+        "contrato",
+        "clausula",
+        "assinatura",
+        "assinar",
+        "ciencia",
+        "versao",
+        "advoga",
+        "parecer"
+      ]
+    },
+    "GES": {
+      "nome": "Gestão e liderança",
+      "termos": [
+        "gestao",
+        "gestor",
+        "lider",
+        "equipe",
+        "time",
+        "indicador",
+        "kpi",
+        "meta",
+        "decis",
+        "adocao",
+        "adotar",
+        "produtividade",
+        "processo",
+        "custo de licenca",
+        "cobranca",
+        "relatorio gerencial"
+      ]
+    },
+    "TI": {
+      "nome": "TI e administração do Microsoft 365",
+      "termos": [
+        "ti",
+        "suporte",
+        "chamado",
+        "ticket",
+        "conector",
+        "permiss",
+        "administra",
+        "licenca",
+        "publicar",
+        "integra",
+        "api",
+        "sistema interno",
+        "erro",
+        "falhou"
+      ]
+    },
+    "CMP": {
+      "nome": "Compras e suprimentos",
+      "termos": [
+        "compra",
+        "compras",
+        "pedido de compra",
+        "fornecedor",
+        "cotac",
+        "suprimento",
+        "alcada",
+        "homologac"
+      ]
+    },
+    "SAC": {
+      "nome": "Atendimento ao cliente e pós-venda",
+      "termos": [
+        "atendimento",
+        "sac",
+        "pos-venda",
+        "pos venda",
+        "reclama",
+        "chamado de cliente",
+        "suporte ao cliente",
+        "satisfac",
+        "caixa compartilhada"
+      ]
+    },
+    "MKT": {
+      "nome": "Marketing e comunicação",
+      "termos": [
+        "marketing",
+        "campanha",
+        "post",
+        "rede social",
+        "redes sociais",
+        "newsletter",
+        "conteudo",
+        "marca",
+        "designer",
+        "clipchamp",
+        "evento",
+        "webinar",
+        "publicidade"
+      ]
+    },
+    "OPR": {
+      "nome": "Operações, produção e qualidade",
+      "termos": [
+        "producao",
+        "operac",
+        "fabrica",
+        "linha de frente",
+        "turno",
+        "escala",
+        "qualidade",
+        "nao conformidade",
+        "inspec",
+        "checklist",
+        "procedimento operacional",
+        "pop",
+        "iso"
+      ]
+    },
+    "CPL": {
+      "nome": "Compliance, riscos, auditoria e privacidade (LGPD)",
+      "termos": [
+        "compliance",
+        "conformidade",
+        "lgpd",
+        "privacidade",
+        "dado pessoal",
+        "dados pessoais",
+        "dado sensivel",
+        "dados sensiveis",
+        "auditoria",
+        "trilha de auditoria",
+        "retencao",
+        "rotulo",
+        "confidencial",
+        "dlp",
+        "vazamento",
+        "supercompartilh",
+        "oversharing",
+        "purview",
+        "ediscovery",
+        "denuncia",
+        "etica",
+        "governanca",
+        "segregacao"
+      ]
+    },
+    "PMO": {
+      "nome": "Projetos (PMO)",
+      "termos": [
+        "projeto",
+        "cronograma",
+        "escopo",
+        "patrocinador",
+        "status report",
+        "relatorio de status",
+        "marco",
+        "licoes aprendidas"
+      ]
+    },
+    "SEG": {
+      "nome": "Segurança da informação",
+      "termos": [
+        "seguranca",
+        "senha",
+        "mfa",
+        "autenticac",
+        "phishing",
+        "golpe",
+        "invadid",
+        "hacker",
+        "acesso condicional",
+        "malware",
+        "compartilhamento externo",
+        "convidado"
+      ]
+    }
+  },
+  "apps": {
+    "CPC": {
+      "nome": "Copilot e Copilot Chat",
+      "termos": [
+        "copilot",
+        "ia",
+        "inteligencia artificial",
+        "prompt",
+        "pedido ao copilot",
+        "chat do copilot"
+      ]
+    },
+    "AGT": {
+      "nome": "Agentes (Agent Builder e Copilot Studio)",
+      "termos": [
+        "agente",
+        "agent",
+        "copilot studio",
+        "assistente personalizado",
+        "bot"
+      ]
+    },
+    "WRD": {
+      "nome": "Word",
+      "termos": [
+        "word",
+        "documento",
+        "contrato",
+        "texto",
+        "redigir",
+        "relatorio em word"
+      ]
+    },
+    "EXL": {
+      "nome": "Excel",
+      "termos": [
+        "excel",
+        "planilha",
+        "tabela",
+        "formula",
+        "grafico",
+        "procv",
+        "xlookup",
+        "procx",
+        "dinamica"
+      ]
+    },
+    "PPT": {
+      "nome": "PowerPoint",
+      "termos": [
+        "powerpoint",
+        "apresenta",
+        "slide"
+      ]
+    },
+    "OUT": {
+      "nome": "Outlook",
+      "termos": [
+        "outlook",
+        "email",
+        "e-mail",
+        "caixa de entrada",
+        "anexo",
+        "agenda",
+        "convite"
+      ]
+    },
+    "TMS": {
+      "nome": "Teams",
+      "termos": [
+        "teams",
+        "reuniao",
+        "chat",
+        "canal",
+        "chamada",
+        "transcri"
+      ]
+    },
+    "ODR": {
+      "nome": "OneDrive",
+      "termos": [
+        "onedrive",
+        "pasta",
+        "arquivo",
+        "compartilh",
+        "nuvem"
+      ]
+    },
+    "SPO": {
+      "nome": "SharePoint e Listas",
+      "termos": [
+        "sharepoint",
+        "biblioteca",
+        "intranet",
+        "historico de versao",
+        "site"
+      ]
+    },
+    "LOP": {
+      "nome": "Loop",
+      "termos": [
+        "loop",
+        "componente loop",
+        "pagina loop"
+      ]
+    },
+    "PLN": {
+      "nome": "Planner",
+      "termos": [
+        "planner",
+        "plano",
+        "quadro de tarefas",
+        "tarefas da equipe"
+      ]
+    },
+    "TDO": {
+      "nome": "To Do",
+      "termos": [
+        "to do",
+        "minhas tarefas",
+        "lista de tarefas pessoal"
+      ]
+    },
+    "FRM": {
+      "nome": "Forms",
+      "termos": [
+        "forms",
+        "formulario",
+        "pesquisa",
+        "questionario",
+        "enquete"
+      ]
+    },
+    "PAU": {
+      "nome": "Power Automate",
+      "termos": [
+        "power automate",
+        "automat",
+        "fluxo",
+        "aprova",
+        "gatilho",
+        "agendad",
+        "recorren",
+        "notifica",
+        "alerta",
+        "ai builder",
+        "extrair dados"
+      ]
+    },
+    "LST": {
+      "nome": "Microsoft Lists (listas)",
+      "termos": [
+        "lista",
+        "lists",
+        "microsoft lists",
+        "listas"
+      ]
+    },
+    "PBI": {
+      "nome": "Power BI",
+      "termos": [
+        "power bi",
+        "painel",
+        "dashboard",
+        "relatorio interativo"
+      ]
+    },
+    "PAP": {
+      "nome": "Power Apps",
+      "termos": [
+        "power apps",
+        "aplicativo",
+        "app no celular",
+        "codigo de barras"
+      ]
+    },
+    "ONE": {
+      "nome": "OneNote",
+      "termos": [
+        "onenote",
+        "caderno",
+        "anotac"
+      ]
+    },
+    "BKG": {
+      "nome": "Bookings",
+      "termos": [
+        "bookings",
+        "agendamento",
+        "marcar horario",
+        "agendar visita"
+      ]
+    },
+    "VIV": {
+      "nome": "Viva (Engage, Learning, Insights, Pulse, Goals)",
+      "termos": [
+        "viva",
+        "engage",
+        "viva learning",
+        "viva insights",
+        "pulse",
+        "comunidade interna"
+      ]
+    },
+    "STR": {
+      "nome": "Vídeo (Stream e Clipchamp)",
+      "termos": [
+        "stream",
+        "clipchamp",
+        "video",
+        "gravac"
+      ]
+    },
+    "WBD": {
+      "nome": "Whiteboard",
+      "termos": [
+        "whiteboard",
+        "quadro branco"
+      ]
+    },
+    "PVW": {
+      "nome": "Microsoft Purview (rótulos, DLP, retenção, auditoria)",
+      "termos": [
+        "purview",
+        "rotulo",
+        "confidencialidade",
+        "dlp",
+        "retencao",
+        "ediscovery",
+        "auditoria",
+        "log de auditoria",
+        "dado sensivel"
+      ]
+    },
+    "ENT": {
+      "nome": "Entra ID, Intune e Defender (identidade, dispositivos, segurança)",
+      "termos": [
+        "entra",
+        "azure ad",
+        "intune",
+        "defender",
+        "mfa",
+        "acesso condicional",
+        "dispositivo",
+        "celular da empresa",
+        "senha"
+      ]
+    }
+  }
+}
