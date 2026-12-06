@@ -394,6 +394,7 @@ fastify.post("/api/web-chat", async (request, reply) => {
     let expressoes = null;
     const inicio = Date.now();
     await messageController.processMessage(`web-${sessionId}`, String(text).slice(0, 1000), clientId, {
+        saudacaoNaTela: true,
         send: async (_phone, message, meta) => {
             replies.push(rico ? message : semMarcas(message));
             // ex.: { type: "link", href: "/botai#criar", label: "Falar com o Dave" } → o site mostra um botão

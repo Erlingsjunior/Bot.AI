@@ -267,6 +267,40 @@
         }
     }
 
+    /*
+     * TECLADO DO CELULAR: quando o cliente toca para escrever, o teclado sobe e o
+     * navegador empurra a página para cima — o rosto sumia lá no alto. Aqui a janela
+     * do chat passa a ocupar SÓ a área que sobra visível acima do teclado (visualViewport):
+     * o rosto e o nome ficam no topo, o campo de escrever logo acima do teclado.
+     */
+    var vv = window.visualViewport;
+    var ajustando = false;
+    function enquadra() {
+        ajustando = false;
+        var celular = telaPequena && telaPequena.matches;
+        if (!vv || !celular || !box.classList.contains("aberto")) {
+            box.style.top = box.style.height = box.style.bottom = "";
+            return;
+        }
+        box.style.top = Math.round(vv.offsetTop) + "px";
+        box.style.bottom = "auto";
+        box.style.height = Math.round(vv.height) + "px";
+    }
+    function pedeEnquadrar() {
+        if (ajustando) return;
+        ajustando = true;
+        requestAnimationFrame(enquadra);
+    }
+    if (vv) {
+        vv.addEventListener("resize", pedeEnquadrar);
+        vv.addEventListener("scroll", pedeEnquadrar);
+    }
+    if (telaPequena && telaPequena.addEventListener) telaPequena.addEventListener("change", pedeEnquadrar);
+    btn.addEventListener("click", pedeEnquadrar);
+    window.addEventListener("message", function (e) {
+        if (e.origin === origem && e.data === "botai:fechar") pedeEnquadrar();
+    });
+
     document.body.appendChild(box);
     document.body.appendChild(btn);
 })();

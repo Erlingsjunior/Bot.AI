@@ -150,7 +150,14 @@ export class MessageController {
 
             console.log(`📚 Histórico: ${conversation.length} mensagens`);
 
-            const reply = await this.generateValidatedReply(promptBuilder, conversation);
+            // no chat do site a apresentação já está NA TELA antes do cliente escrever:
+            // sem este aviso a IA se apresentava de novo ("Oi! Sou a Marina..." duas vezes)
+            const jaApresentou = channel.saudacaoNaTela && !conversation.some((m) => m.role === "assistant");
+            const reply = await this.generateValidatedReply(promptBuilder, conversation, {
+                extra: jaApresentou
+                    ? `\n\n# NESTA CONVERSA\nO cliente JÁ VIU na tela a sua apresentação: "${String(clientConfig.ai?.greeting || "").slice(0, 300)}". NÃO se apresente de novo e não repita essa frase. Responda direto ao que ele escreveu; se ele só cumprimentou, cumprimente de volta em poucas palavras e pergunte como pode ajudar, de um jeito diferente da apresentação.`
+                    : "",
+            });
             await this.guard.recordReply(clientId, phone, reply.usage);
 
             if (reply.error) {
@@ -264,7 +271,7 @@ export class MessageController {
      * Se a resposta for bloqueada, a IA tenta UMA vez de novo sabendo o erro;
      * se falhar de novo, vai a resposta segura. Nunca sai resposta inválida.
      */
-    async generateValidatedReply(promptBuilder, conversation) {
+    async generateValidatedReply(promptBuilder, conversation, { extra = "" } = {}) {
         const config = promptBuilder.getConfig();
         const validator = new ResponseValidator(config);
         // As 2 últimas falas do cliente: "e quanto custa?" ainda puxa o assunto anterior.
@@ -274,7 +281,7 @@ export class MessageController {
             .map((m) => m.content)
             .join(" ");
         const selected = this.semantic ? await promptBuilder.selectSemantic(recentUser, this.semantic) : undefined;
-        const systemPrompt = promptBuilder.buildAgentPrompt(new Date(), { query: recentUser, selected });
+        const systemPrompt = promptBuilder.buildAgentPrompt(new Date(), { query: recentUser, selected }) + extra;
         // As falas anteriores do bot vão no mesmo formato JSON que a IA deve devolver:
         // o histórico ensina o formato em vez de contradizê-lo.
         const history = conversation.slice(-LIMITS.historyMessages).map((m) =>

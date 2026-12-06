@@ -132,10 +132,20 @@
   .com-rosto header .avatar { display: none; }
   .rosto img, .rosto video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   /* troca sem tranco: o novo entra POR CIMA esmaecendo; o velho fica inteiro por baixo até ser coberto */
-  .rosto video { opacity: 0; z-index: 0; transition: opacity .22s ease-out; }
+  .rosto video { opacity: 0; z-index: 0; transition: opacity .42s ease-in-out; }
   .rosto video.ativo { opacity: 1; z-index: 2; }
   .rosto video.saindo { opacity: 1; z-index: 1; transition: none; }
-  @media (max-height: 520px) { .rosto { width: 64px; height: 64px; } }
+  /* TECLADO ABERTO (celular): a janela encolhe; o rosto fica menor mas continua à vista */
+  @media (max-height: 560px) {
+    .com-rosto .rosto { width: 60px; height: 60px; margin-top: -30px; }
+    .com-rosto header { gap: 4px; padding-bottom: 8px; }
+    .com-rosto header .status { display: none; }
+    .rodape { display: none; }
+  }
+  @media (max-height: 400px) {
+    .com-rosto .rosto { width: 46px; height: 46px; margin-top: -23px; }
+    .com-rosto header .quem strong { font-size: 13px; }
+  }
   #fechar { display: none; margin-left: auto; width: 34px; height: 34px; background: rgba(255,255,255,.15); color: inherit; font-size: 0; }
   .tema-vidro #fechar { background: transparent; color: var(--suave); }
   #fechar:hover { background: rgba(255,255,255,.28); }
@@ -215,6 +225,12 @@
     window.parent.postMessage({ botai: "ir", href: a.href }, "*");
   });
   const rola = () => { msgs.scrollTop = msgs.scrollHeight; };
+  // o teclado abriu/fechou (a janela mudou de altura): a última fala continua à vista
+  window.addEventListener("resize", () => requestAnimationFrame(rola));
+  // o navegador do celular "rola a página do chat" para mostrar o campo de escrever e o
+  // rosto sumia lá em cima: a página do chat nunca rola (quem rola são só as falas)
+  window.addEventListener("scroll", () => { if (window.scrollY) window.scrollTo(0, 0); });
+  document.addEventListener("focusin", () => setTimeout(() => { window.scrollTo(0, 0); rola(); }, 300));
   function fala(texto, quem) {
     const d = document.createElement("div");
     d.className = "m " + quem;
@@ -277,8 +293,8 @@
     const caixa = document.querySelector(".rosto");
     caixa.querySelector("img").src = AVATAR.foto;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return nada;
-    const FADE = 220;          // ms do esmaecimento
-    const ANTES_DO_FIM = 0.32; // s: começa a próxima antes do último quadro
+    const FADE = 420;          // ms do esmaecimento (mais longo = as duas poses se misturam, sem pulo)
+    const ANTES_DO_FIM = 0.2;  // s: folga antes do último quadro
     let [naTela, reserva] = caixa.querySelectorAll("video");
     let vez = 0;               // cada troca nova cancela as que ficaram no meio
     let situacao = null, repete = false, fila = [], trocando = false;
@@ -320,6 +336,17 @@
         setTimeout(feito, 1200);
       });
     }
+    // só começa a esmaecer depois que o PRIMEIRO QUADRO do novo foi pintado de verdade
+    // (senão o esmaecimento começa "no vazio" e o rosto parece piscar)
+    function pintou(v) {
+      return new Promise((ok) => {
+        let feito = false;
+        const vai = () => { if (!feito) { feito = true; ok(); } };
+        if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(vai);
+        else requestAnimationFrame(() => requestAnimationFrame(vai));
+        setTimeout(vai, 250);
+      });
+    }
 
     async function toca(s, emLoop) {
       const minha = ++vez;
@@ -330,11 +357,14 @@
       if (minha !== vez) return;
       const v = reserva;
       v.classList.remove("ativo", "saindo");
+      v.pause();
       if (v.dataset.src !== url) { v.src = url; v.dataset.src = url; }
       v.currentTime = 0;
       await pronto(v);
       if (minha !== vez) return;
       try { await v.play(); } catch { if (minha === vez) { engatando = false; apaga(); } return; }
+      if (minha !== vez) { v.pause(); return; }
+      await pintou(v);
       if (minha !== vez) { v.pause(); return; }
       // 4) A EMBREAGEM: o novo entra por cima, o velho fica inteiro embaixo até ser coberto
       const velho = naTela;
